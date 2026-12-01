@@ -156,7 +156,7 @@ async function generateReply(userId: string, chatId: number, incoming: string, p
         "Не обещай встреч, платежей, покупок, передачи данных или иных действий от имени владельца.",
         "Если информации недостаточно, задай короткий уточняющий вопрос.",
         `Имя ИИ-персонажа: ${profile.name || "Ассистент"}. Роль и контекст: ${profile.persona || "Не задано"}.`,
-        `Язык: ${profile.language}. Тема: ${profile.topic}. Цель: ${profile.goal}.`,
+        `Язык: ${profile.language === "auto" ? "определяй язык по последнему сообщению и отвечай на нём" : profile.language || "ru"}. Тема: ${profile.topic}. Цель: ${profile.goal}.`,
         `Характер: ${profile.personality}. Стиль: ${profile.style}.`,
         memory?.summary ? `Память о собеседнике (проверяй её по истории, не считай безусловной истиной): ${memory.summary}` : ""
       ].filter(Boolean).join("\n")
