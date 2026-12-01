@@ -22,6 +22,12 @@ Business connections are an additional integration for users who want the bot to
 - Telegram Bot API
 - OpenRouter for model routing
 
+## Telegram Mini App
+
+Open `/app` from the Telegram bot's menu button. Configure the Mini App URL with @BotFather using `/setmenubutton` (or the menu button settings) and set it to `https://YOUR_HOST/app`. The Mini App verifies Telegram's signed `initData` on the server and only lists chats already connected to the user's account.
+
+Each chat has an independent AI persona: display name, role/context, topic, goal, personality, writing style, language, autonomy, and enabled state. Apply database migration `003_chat_personas.sql` before using the Mini App.
+
 ## Current MVP
 - Telegram webhook with secret-token validation
 - Standard private bot chat and bound group chat support
