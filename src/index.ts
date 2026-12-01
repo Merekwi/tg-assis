@@ -599,6 +599,19 @@ async function handleOwnerCommand(message: TgMessage) {
       select * from pending_approvals where id = ${id} and user_id = ${user.id} and status = 'pending'
     `;
     if (!pending) return notifyOwner(fromId, "Заявка не найдена или уже обработана.");
+    if (action === "approve" && pending.business_connection_id) {
+      const [allowed] = await sql`
+        select 1
+        from chat_settings cs
+        join chat_ai_profiles p on p.user_id = cs.user_id and p.chat_id = cs.chat_id
+        where cs.user_id = ${user.id}
+          and cs.business_connection_id = ${pending.business_connection_id}
+          and cs.chat_id = ${pending.chat_id}
+          and cs.enabled = true and p.enabled = true
+        limit 1
+      `;
+      if (!allowed) return notifyOwner(fromId, "Ответ не отправлен: ответы или персональный профиль для этого чата выключены.");
+    }
     if (action === "approve") {
       const payload: Record<string, unknown> = {
         chat_id: pending.chat_id,
@@ -1007,6 +1020,19 @@ app.post("/api/approvals/:id/action", async (request:any, reply) => {
     limit 1
   `;
   if (!pending) return reply.code(404).send({ error: "Ответ уже обработан или не найден" });
+  if (action === "approve" && pending.business_connection_id) {
+    const [allowed] = await sql`
+      select 1
+      from chat_settings cs
+      join chat_ai_profiles p on p.user_id = cs.user_id and p.chat_id = cs.chat_id
+      where cs.user_id = ${user.id}
+        and cs.business_connection_id = ${pending.business_connection_id}
+        and cs.chat_id = ${pending.chat_id}
+        and cs.enabled = true and p.enabled = true
+      limit 1
+    `;
+    if (!allowed) return reply.code(409).send({ error: "Ответ не отправлен: ответы или персональный профиль для этого чата выключены." });
+  }
   if (action === "approve") {
     const payload: Record<string, unknown> = { chat_id: pending.chat_id, text: pending.proposed_text };
     if (pending.business_connection_id) payload.business_connection_id = pending.business_connection_id;
