@@ -78,10 +78,10 @@ function splitReplyIntoMessages(raw: string): string[] {
       .filter(Boolean);
     bubbles.push(...sentences);
   }
-  if (bubbles.length > 4) {
-    return [...bubbles.slice(0, 3), bubbles.slice(3).join(" ")].slice(0, 4);
+  if (bubbles.length > 3) {
+    return [...bubbles.slice(0, 2), bubbles.slice(2).join(" ")].slice(0, 3);
   }
-  return bubbles.slice(0, 4);
+  return bubbles.slice(0, 3);
 }
 
 function typingDelayMs(message: string): number {
