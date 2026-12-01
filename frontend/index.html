@@ -168,6 +168,41 @@
       .panel{padding:15px}
       .section-head h2{font-size:18px}
     }
+    .app-nav{display:flex;gap:8px;margin:-12px 0 22px;padding:5px;border:1px solid var(--line);border-radius:14px;background:rgba(18,23,36,.72)}
+    .app-nav button{flex:1;min-height:38px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:11px;font-weight:800}
+    .app-nav button.active{background:rgba(141,124,255,.16);color:#d1caff}
+    .nav-count{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:5px;padding:0 5px;border-radius:20px;background:rgba(250,133,142,.16);color:#ffc2c7;font-size:9px}
+    .control-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin:-13px 0 27px}
+    .control-tile{min-height:92px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;border:1px solid var(--line);border-radius:17px;background:rgba(18,23,36,.72);color:var(--text);text-align:left}
+    .control-tile strong{display:block;font-size:12px}
+    .control-tile small{display:block;margin-top:5px;color:var(--muted);font-size:10px;line-height:1.45}
+    .tile-number{font:800 24px Manrope,sans-serif;color:#c6bdff}
+    .editor-actions{display:flex;gap:9px;flex-wrap:wrap;margin:-3px 0 14px}
+    .editor-actions button{font-size:11px}
+    .page-heading{margin:5px 0 16px}
+    .page-heading h1{font:800 25px Manrope,sans-serif;letter-spacing:-.8px;margin:9px 0 5px}
+    .page-heading p{font-size:11px;line-height:1.55;color:var(--muted);margin:0}
+    .message-list,.approval-list{display:grid;gap:10px}
+    .message-empty,.approval-empty{padding:27px 19px;border:1px dashed var(--line-strong);border-radius:16px;color:var(--muted);font-size:11px;line-height:1.6;text-align:center}
+    .message-row{display:flex;flex-direction:column;max-width:min(88%,680px);gap:5px}
+    .message-row.incoming{justify-self:start}
+    .message-row.outgoing{justify-self:end;align-items:flex-end}
+    .message-label{font-size:9px;color:var(--muted);padding:0 4px}
+    .message-bubble{padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:#182131;color:#dce5f4;font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+    .message-row.outgoing .message-bubble{background:rgba(94,78,167,.25);border-color:rgba(157,143,255,.2)}
+    .message-time{font-size:9px;color:#73819a;padding:0 4px}
+    .approval-card{border:1px solid rgba(250,190,116,.18);border-radius:17px;padding:15px;background:rgba(18,23,36,.86)}
+    .approval-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+    .approval-title{font-size:12px;font-weight:800}
+    .approval-meta{font-size:10px;color:var(--muted);margin-top:4px;line-height:1.5}
+    .approval-reason{display:inline-block;margin-top:9px;padding:4px 7px;border-radius:7px;background:rgba(250,190,116,.09);color:#e9c08b;font-size:9px}
+    .approval-text{margin:12px 0;padding:11px 12px;border-radius:11px;background:#0e1420;color:#dce5f4;font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+    .approval-actions{display:flex;gap:8px}
+    .approval-actions button{flex:1}
+    .danger-btn{border:1px solid rgba(250,133,142,.25);border-radius:11px;background:rgba(250,133,142,.08);color:#ffc2c7;padding:10px 12px;font-size:11px;font-weight:800}
+    .subtle-info{margin:13px 0;padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:rgba(18,23,36,.55);color:var(--muted);font-size:10px;line-height:1.55}
+    @media(max-width:680px){.control-grid{grid-template-columns:1fr 1fr}.control-tile{min-height:84px;padding:12px}.tile-number{font-size:21px}.message-row{max-width:94%}}
+    @media(max-width:360px){.control-grid{grid-template-columns:1fr}}
     @media(max-width:360px){
       .brand-caption{display:none}
       .hero h1{font-size:29px}
@@ -189,6 +224,10 @@
       </div>
       <div class="user-chip"><div class="user-avatar" id="userAvatar">A</div><span id="userName">Мой кабинет</span></div>
     </header>
+    <nav class="app-nav" aria-label="Разделы приложения">
+      <button class="active" id="homeNavButton" type="button">Обзор и чаты</button>
+      <button id="approvalsNavButton" type="button">На проверку <span class="nav-count" id="approvalNavCount">0</span></button>
+    </nav>
 
     <main>
       <section class="view active" id="homeView">
@@ -208,6 +247,17 @@
           <div class="stat"><div class="stat-label">Подключено чатов</div><div class="stat-value" id="chatCount">—</div></div>
           <div class="stat"><div class="stat-label">AI активен</div><div class="stat-value" id="activeCount">—</div></div>
           <div class="stat"><div class="stat-label">Персонажи</div><div class="stat-value" id="personaCount">—</div></div>
+        </div>
+
+        <div class="control-grid">
+          <button class="control-tile" id="approvalsShortcut" type="button">
+            <span><strong>Ответы на проверку</strong><small>Черновики, которые ждут твоего решения</small></span>
+            <span class="tile-number" id="pendingCount">0</span>
+          </button>
+          <div class="control-tile">
+            <span><strong>Центр управления</strong><small>История сообщений и отдельные настройки для каждого чата</small></span>
+            <span class="tile-number">AI</span>
+          </div>
         </div>
 
         <div class="section-head">
@@ -245,6 +295,10 @@
           <div><h1 id="editorChatTitle">Название чата</h1><p id="editorChatMeta">Персональная настройка AI-персонажа</p></div>
         </div>
 
+        <div class="editor-actions">
+          <button class="ghost-btn" id="viewConversationButton" type="button">Открыть историю переписки</button>
+          <button class="ghost-btn" id="viewApprovalsButton" type="button">Очередь подтверждений</button>
+        </div>
         <div class="editor-layout">
           <div class="editor-main">
             <section class="panel">
@@ -296,6 +350,33 @@
         <div class="savebar"><div class="savebar-inner"><span class="save-hint">Изменения применятся к этому чату</span><button class="primary-btn" id="saveButton">Сохранить настройки <span>↗</span></button></div></div>
       </section>
 
+      <section class="view" id="inboxView">
+        <div class="editor-top">
+          <button class="back-btn" id="inboxBack" type="button">← К настройкам чата</button>
+          <button class="text-link" id="refreshConversation" type="button">Обновить ↻</button>
+        </div>
+        <div class="page-heading">
+          <div class="eyebrow">История диалога</div>
+          <h1 id="inboxTitle">Переписка</h1>
+          <p id="inboxMeta">Последние сообщения в выбранном чате</p>
+        </div>
+        <div class="subtle-info">Здесь отображаются сообщения, которые обработал TG Assis после подключения. Само приложение не читает историю Telegram до момента подключения.</div>
+        <div class="message-list" id="conversationMessages"><div class="message-empty">Загружаем историю…</div></div>
+      </section>
+
+      <section class="view" id="approvalView">
+        <div class="editor-top">
+          <button class="back-btn" id="approvalBack" type="button">← К чатам</button>
+          <button class="text-link" id="refreshApprovals" type="button">Обновить ↻</button>
+        </div>
+        <div class="page-heading">
+          <div class="eyebrow">Контроль ответов</div>
+          <h1>Ожидают подтверждения</h1>
+          <p>Проверь предложенный текст. Одобрение отправит его в исходный Telegram-чат, отклонение удалит черновик из очереди.</p>
+        </div>
+        <div class="approval-list" id="approvalList"><div class="approval-empty">Загружаем очередь…</div></div>
+      </section>
+
       <section class="view" id="setupView">
         <div class="editor-top"><button class="back-btn" id="setupBack"><span>←</span> К чатам</button><span class="editing-label">Быстрый старт</span></div>
         <div class="eyebrow">Подключение</div>
@@ -332,6 +413,7 @@
     let currentChat = null;
     let currentFilter = 'all';
     let currentAutonomy = 'mixed';
+    let currentApprovals = [];
 
     function showToast(message) {
       const node = $('toast');
@@ -341,7 +423,9 @@
       showToast.timer = setTimeout(() => node.classList.remove('show'), 2300);
     }
     function setView(name) {
-      ['homeView','editorView','setupView'].forEach(id => $(id).classList.toggle('active', id === name));
+      ['homeView','editorView','inboxView','approvalView','setupView'].forEach(id => $(id).classList.toggle('active', id === name));
+      $('homeNavButton').classList.toggle('active', name === 'homeView' || name === 'editorView' || name === 'setupView' || name === 'inboxView');
+      $('approvalsNavButton').classList.toggle('active', name === 'approvalView');
       window.scrollTo({top:0,behavior:'smooth'});
     }
     async function api(path, options) {
@@ -372,7 +456,7 @@
         const empty = document.createElement('div');
         empty.className = 'empty-state';
         const title = chats.length ? 'Ничего не найдено' : 'Пока нет подключённых чатов';
-        const body = chats.length ? 'Измени поисковый запрос или фильтр.' : 'Подключи бота к личному чату через Telegram Business или добавь его администратором группы и отправь /bind.';
+        const body = chats.length ? 'Измени поисковый запрос или фильтр.' : 'Личный чат появится после первого нового сообщения, полученного ботом через Telegram Business. Для обычного режима открой личный чат с ботом и отправь /start, а в группе добавь бота администратором и отправь /bind.';
         empty.innerHTML = '<div class="empty-icon">+</div><h3>' + title + '</h3><p>' + body + '</p>';
         root.appendChild(empty);
         return;
@@ -419,6 +503,17 @@
       node.textContent = message;
       node.classList.add('show');
     }
+    async function loadApprovalCount() {
+      try {
+        const data = await api('/api/approvals');
+        currentApprovals = Array.isArray(data.approvals) ? data.approvals : [];
+        $('pendingCount').textContent = currentApprovals.length;
+        $('approvalNavCount').textContent = currentApprovals.length;
+      } catch (_) {
+        $('pendingCount').textContent = '—';
+        $('approvalNavCount').textContent = '—';
+      }
+    }
     async function loadChats() {
       $('errorBanner').classList.remove('show');
       $('chatList').innerHTML = '<div class="empty-state"><div class="empty-icon">···</div><h3>Обновляем список</h3><p>Загружаем подключённые чаты.</p></div>';
@@ -427,6 +522,7 @@
         chats = Array.isArray(data.chats) ? data.chats : [];
         updateStats();
         renderChats();
+        await loadApprovalCount();
       } catch (error) {
         chats = [];
         updateStats();
@@ -509,6 +605,134 @@
       button.innerHTML = 'Сохранить настройки <span>↗</span>';
     }
 
+    function formatMessageTime(value) {
+      if (!value) return '';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '';
+      return date.toLocaleString('ru-RU', {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    }
+    async function openConversation() {
+      if (!currentChat) return;
+      $('inboxTitle').textContent = currentChat.title || 'Переписка';
+      $('inboxMeta').textContent = currentChat.type === 'group' ? 'Групповой чат · последние 60 сообщений' : 'Личный диалог · последние 60 сообщений';
+      $('conversationMessages').innerHTML = '<div class="message-empty">Загружаем историю…</div>';
+      setView('inboxView');
+      try {
+        const data = await api('/api/chats/' + encodeURIComponent(currentChat.chat_id) + '/messages');
+        const messages = Array.isArray(data.messages) ? data.messages : [];
+        const root = $('conversationMessages');
+        root.innerHTML = '';
+        if (!messages.length) {
+          root.innerHTML = '<div class="message-empty">Пока нет сохранённых сообщений. Новые сообщения появятся здесь после обработки ботом.</div>';
+          return;
+        }
+        messages.forEach(message => {
+          const row = document.createElement('div');
+          row.className = 'message-row ' + (message.direction === 'outgoing' ? 'outgoing' : 'incoming');
+          const label = document.createElement('div');
+          label.className = 'message-label';
+          label.textContent = message.direction === 'outgoing' ? 'Ответ TG Assis' : 'Входящее сообщение';
+          const bubble = document.createElement('div');
+          bubble.className = 'message-bubble';
+          bubble.textContent = message.body || '';
+          const time = document.createElement('div');
+          time.className = 'message-time';
+          time.textContent = formatMessageTime(message.created_at);
+          row.append(label,bubble,time);
+          root.appendChild(row);
+        });
+      } catch (error) {
+        $('conversationMessages').innerHTML = '';
+        const message = document.createElement('div');
+        message.className = 'message-empty';
+        message.textContent = error.message;
+        $('conversationMessages').appendChild(message);
+      }
+    }
+    async function loadApprovalsPage() {
+      $('approvalList').innerHTML = '<div class="approval-empty">Загружаем очередь…</div>';
+      setView('approvalView');
+      try {
+        const data = await api('/api/approvals');
+        currentApprovals = Array.isArray(data.approvals) ? data.approvals : [];
+        $('pendingCount').textContent = currentApprovals.length;
+        $('approvalNavCount').textContent = currentApprovals.length;
+        const root = $('approvalList');
+        root.innerHTML = '';
+        if (!currentApprovals.length) {
+          root.innerHTML = '<div class="approval-empty">Нет ответов, ожидающих подтверждения. Когда ассистент подготовит черновик в ручном режиме или встретит чувствительную тему, он появится здесь.</div>';
+          return;
+        }
+        currentApprovals.forEach(item => {
+          const card = document.createElement('article');
+          card.className = 'approval-card';
+          const head = document.createElement('div');
+          head.className = 'approval-head';
+          const info = document.createElement('div');
+          const title = document.createElement('div');
+          title.className = 'approval-title';
+          title.textContent = item.chat_title || 'Telegram чат';
+          const meta = document.createElement('div');
+          meta.className = 'approval-meta';
+          meta.textContent = formatMessageTime(item.created_at);
+          const reason = document.createElement('div');
+          reason.className = 'approval-reason';
+          reason.textContent = item.reason || 'Требуется проверка';
+          info.append(title,meta,reason);
+          head.appendChild(info);
+          const proposed = document.createElement('div');
+          proposed.className = 'approval-text';
+          proposed.textContent = item.proposed_text || '';
+          const actions = document.createElement('div');
+          actions.className = 'approval-actions';
+          const approve = document.createElement('button');
+          approve.className = 'primary-btn';
+          approve.type = 'button';
+          approve.textContent = 'Подтвердить и отправить';
+          const reject = document.createElement('button');
+          reject.className = 'danger-btn';
+          reject.type = 'button';
+          reject.textContent = 'Отклонить';
+          approve.addEventListener('click', () => resolveApproval(item.id,'approve',approve,reject));
+          reject.addEventListener('click', () => resolveApproval(item.id,'reject',approve,reject));
+          actions.append(approve,reject);
+          card.append(head,proposed,actions);
+          root.appendChild(card);
+        });
+      } catch (error) {
+        $('approvalList').innerHTML = '';
+        const message = document.createElement('div');
+        message.className = 'approval-empty';
+        message.textContent = error.message;
+        $('approvalList').appendChild(message);
+      }
+    }
+    async function resolveApproval(id, action, approveButton, rejectButton) {
+      approveButton.disabled = true;
+      rejectButton.disabled = true;
+      try {
+        await api('/api/approvals/' + encodeURIComponent(id) + '/action', {
+          method:'POST', body:JSON.stringify({action})
+        });
+        showToast(action === 'approve' ? 'Ответ отправлен в Telegram' : 'Черновик отклонён');
+        await loadApprovalCount();
+        await loadApprovalsPage();
+      } catch (error) {
+        showToast(error.message);
+        approveButton.disabled = false;
+        rejectButton.disabled = false;
+      }
+    }
+
+    $('homeNavButton').addEventListener('click', () => setView('homeView'));
+    $('approvalsNavButton').addEventListener('click', loadApprovalsPage);
+    $('approvalsShortcut').addEventListener('click', loadApprovalsPage);
+    $('viewApprovalsButton').addEventListener('click', loadApprovalsPage);
+    $('viewConversationButton').addEventListener('click', openConversation);
+    $('inboxBack').addEventListener('click', () => setView('editorView'));
+    $('refreshConversation').addEventListener('click', openConversation);
+    $('approvalBack').addEventListener('click', () => setView('homeView'));
+    $('refreshApprovals').addEventListener('click', loadApprovalsPage);
     $('connectButton').addEventListener('click', () => setView('setupView'));
     $('setupBack').addEventListener('click', () => setView('homeView'));
     $('backButton').addEventListener('click', () => setView('homeView'));
