@@ -248,6 +248,30 @@ async function notifyOwner(ownerChatId: number, text: string) {
   await telegram("sendMessage", { chat_id: ownerChatId, text, disable_web_page_preview: true });
 }
 
+async function generateReplyWithNotification(
+  userId: string,
+  chatId: number,
+  incoming: string,
+  profile: any,
+  ownerTelegramId: number
+): Promise<string | null> {
+  try {
+    return await generateReply(userId, chatId, incoming, profile);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Неизвестная ошибка";
+    app.log.error({ error, chatId }, "AI reply generation failed");
+    try {
+      await notifyOwner(
+        ownerTelegramId,
+        `TG Assis получил новое сообщение, но не смог подготовить ответ.\nПричина: ${detail}\n\nПроверь подключение OpenRouter и выбранную модель. После исправления отправь собеседнику новое сообщение.`
+      );
+    } catch (notifyError) {
+      app.log.error({ error: notifyError, chatId }, "Could not notify owner about AI failure");
+    }
+    return null;
+  }
+}
+
 async function handleBusinessMessage(message: TgMessage) {
   const connectionId = message.business_connection_id;
   const incoming = message.text || message.caption;
@@ -286,7 +310,14 @@ async function handleBusinessMessage(message: TgMessage) {
   if (!profile.enabled) return;
   await refreshChatMemory(connection.user_id, message.chat.id);
 
-  const reply = await generateReply(connection.user_id, message.chat.id, incoming, profile);
+  const reply = await generateReplyWithNotification(
+    connection.user_id,
+    message.chat.id,
+    incoming,
+    profile,
+    Number(connection.telegram_user_id)
+  );
+  if (!reply) return;
   const reason = chat.approval_required ? "Для этого чата включено подтверждение" : needsApproval(incoming, profile);
   if (reason) {
     const [pending] = await sql`
@@ -355,7 +386,14 @@ async function handleRegularMessage(message: TgMessage) {
   `;
   await refreshChatMemory(owner.id, destinationChatId);
 
-  const reply = await generateReply(owner.id, destinationChatId, incoming, profile);
+  const reply = await generateReplyWithNotification(
+    owner.id,
+    destinationChatId,
+    incoming,
+    profile,
+    ownerTelegramId
+  );
+  if (!reply) return;
   const reason = needsApproval(incoming, profile);
   if (reason) {
     const [pending] = await sql`
@@ -494,16 +532,53 @@ app.get("/health", async (_request, reply) => {
     app.log.error({ error }, "Database health check failed");
     missing.push("DATABASE_URL connection");
   }
+
+  let webhookDiagnostics: Record<string, unknown> | null = null;
+  let telegramDiagnosticsError: string | null = null;
+  try {
+    const info = await telegram<{
+      url?: string;
+      pending_update_count?: number;
+      last_error_date?: number;
+      last_error_message?: string;
+      allowed_updates?: string[];
+    }>("getWebhookInfo", {});
+    webhookDiagnostics = {
+      configured: Boolean(info.url),
+      url: info.url || null,
+      pending_update_count: info.pending_update_count ?? 0,
+      last_error_date: info.last_error_date ? new Date(info.last_error_date * 1000).toISOString() : null,
+      last_error_message: info.last_error_message || null,
+      allowed_updates: info.allowed_updates || []
+    };
+    if (!info.url) missing.push("Telegram webhook URL");
+  } catch (error) {
+    telegramDiagnosticsError = error instanceof Error ? error.message : String(error);
+  }
+
   if (isNeonFunction && telegramSetupError) missing.push("Telegram webhook or menu setup");
   if (missing.length) {
     return reply.code(503).send({
       ok: false,
       service: "tg-assis",
       runtime: isNeonFunction ? "neon-functions" : "local",
-      missing
+      missing,
+      webhook: webhookDiagnostics,
+      telegram_diagnostics_error: telegramDiagnosticsError
     });
   }
-  return { ok: true, service: "tg-assis", runtime: isNeonFunction ? "neon-functions" : "local", telegram: isNeonFunction ? "configured" : "not initialized locally", database: "connected", secretary_mode: telegramBusinessSupported === null ? "not_checked" : telegramBusinessSupported ? "enabled" : "disabled", secretary_mode_hint: telegramBusinessSupported === false ? "Enable Secretary Mode in @BotFather → /mybots → select bot → Bot Settings → Secretary Mode." : null };
+  return {
+    ok: true,
+    service: "tg-assis",
+    runtime: isNeonFunction ? "neon-functions" : "local",
+    telegram: isNeonFunction ? "configured" : "not initialized locally",
+    database: "connected",
+    secretary_mode: telegramBusinessSupported === null ? "not_checked" : telegramBusinessSupported ? "enabled" : "disabled",
+    secretary_mode_hint: telegramBusinessSupported === false ? "Enable Secretary Mode in @BotFather → /mybots → select bot → Bot Settings → Secretary Mode." : null,
+    openrouter_configured: Boolean(openRouterKey),
+    webhook: webhookDiagnostics,
+    telegram_diagnostics_error: telegramDiagnosticsError
+  };
 });
 
 app.get("/app", async (_request, reply) => reply.redirect(miniAppUrl));
@@ -644,6 +719,9 @@ app.post("/webhook/telegram", async (request, reply) => {
   const token = request.headers["x-telegram-bot-api-secret-token"];
   if (token !== webhookSecret) return reply.code(401).send({ ok: false });
   const update = request.body as Update;
+  const updateTypes = ["message", "business_connection", "business_message", "edited_business_message"]
+    .filter((key) => Boolean((update as any)[key]));
+  request.log.info({ update_id: update.update_id, update_types: updateTypes }, "Telegram update received");
   try {
     if (update.business_connection) await handleBusinessConnection(update.business_connection);
     if (update.business_message) await handleBusinessMessage(update.business_message);
@@ -666,8 +744,7 @@ app.post("/webhook/telegram", async (request, reply) => {
     }
     return reply.send({ ok: true });
   } catch (error) {
-    request.log.error(error);
-    // Return 200 to prevent Telegram from retrying a failed AI generation indefinitely.
+    request.log.error({ error, update_id: update.update_id, update_types: updateTypes }, "Telegram update processing failed");
     return reply.send({ ok: false, error: "update_processing_failed" });
   }
 });
