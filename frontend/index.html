@@ -73,6 +73,7 @@
     .chat-avatar.group{color:#a9e8df;background:linear-gradient(145deg,#285a63,#203a4c)}
     .chat-info{min-width:0;flex:1}
     .chat-title{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .chat-identity{font-size:10px;color:#b1bdd2;margin-top:4px;overflow-wrap:anywhere;line-height:1.35}
     .chat-description{font-size:10px;color:var(--muted);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .chat-status{display:flex;align-items:center;gap:5px;font-size:10px;color:#9ca9be;margin-top:7px}
     .status-dot{width:6px;height:6px;border-radius:50%;background:var(--lime);box-shadow:0 0 8px rgba(196,239,131,.4)}
@@ -519,6 +520,9 @@
         const title = document.createElement('div');
         title.className = 'chat-title';
         title.textContent = chat.title || 'Без названия';
+        const identity = document.createElement('div');
+        identity.className = 'chat-identity';
+        identity.textContent = (chat.username ? '@' + chat.username : 'username не указан') + ' · ID ' + chat.chat_id;
         const desc = document.createElement('div');
         desc.className = 'chat-description';
         desc.textContent = profile.name ? 'AI-персонаж · ' + profile.name : (chat.type === 'business' ? 'Настрой ИИ для этого чата секретаря' : 'Персонаж ещё не настроен');
@@ -529,7 +533,7 @@
         const label = document.createElement('span');
         label.textContent = !chat.profile ? 'Готов к настройке' : (profile.enabled === false ? 'Выключен' : 'Активен');
         status.append(dot,label);
-        info.append(title,desc,status);
+        info.append(title,identity,desc,status);
         const arrow = document.createElement('span');
         arrow.className = 'chat-arrow';
         arrow.textContent = '›';
@@ -660,7 +664,9 @@
       currentChat = chat;
       const p = defaults(chat.profile);
       $('editorChatTitle').textContent = chat.title || 'Без названия';
-      $('editorChatMeta').textContent = (chat.type === 'business' ? 'Чат секретаря' : chat.type === 'group' ? 'Групповой чат' : 'Личный чат') + ' · отдельный AI-профиль';
+      $('editorChatMeta').textContent =
+        (chat.type === 'business' ? 'Чат секретаря' : chat.type === 'group' ? 'Групповой чат' : 'Личный чат') +
+        ' · ID ' + chat.chat_id + (chat.username ? ' · @' + chat.username : ' · username не указан');
       ['name','persona','topic','goal','personality','style','language'].forEach(key => { $(key).value = p[key] == null ? '' : p[key]; });
       $('enabled').checked = p.enabled !== false;
       setAutonomy(p.autonomy);
