@@ -205,14 +205,14 @@ async function handleOwnerCommand(message: TgMessage) {
   const text = message.text || "";
   const fromId = message.from?.id;
   if (!fromId || !text.startsWith("/")) return;
-  const [user] = await sql`select id from app_users where telegram_user_id = ${fromId}`;
-  if (!user) return;
-
   if (text === "/start" || text === "/help") {
+    const user = await ensureUser(fromId);
     await notifyOwner(fromId,
       "TG Assis готов к настройке.\n\n/status — состояние\n/pause — выключить ассистента\n/resume — включить ассистента\n\nПрофиль и подключение Telegram Business настраиваются в панели управления.");
     return;
   }
+  const [user] = await sql`select id from app_users where telegram_user_id = ${fromId}`;
+  if (!user) return;
   if (text === "/status") {
     const [profile] = await sql`select * from assistant_profiles where user_id = ${user.id} order by created_at asc limit 1`;
     const [connections] = await sql`select count(*)::int as count from business_connections where user_id = ${user.id} and is_enabled = true`;
