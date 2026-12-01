@@ -24,7 +24,7 @@ const botToken = process.env.TELEGRAM_BOT_TOKEN || "";
 const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET || (botToken ? createHmac("sha256", botToken).update("tg-assis:telegram-webhook:v1").digest("hex") : "");
 const openRouterKey = process.env.OPENROUTER_API_KEY || "";
 const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
-const miniAppUrl = process.env.MINI_APP_URL || "https://merekwi.github.io/tg-assis/frontend/?v=20261201-3";
+const miniAppUrl = process.env.MINI_APP_URL || "https://merekwi.github.io/tg-assis/frontend/?v=20261201-4";
 const functionHostSuffix = process.env.NEON_FUNCTION_HOST_SUFFIX || "";
 const functionBranchId = process.env.NEON_BRANCH_ID || "";
 const functionBaseUrl = process.env.PUBLIC_BASE_URL || (functionBranchId && functionHostSuffix ? "https://" + functionBranchId + "-tgassis" + functionHostSuffix : "");
