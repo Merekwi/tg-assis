@@ -190,6 +190,54 @@ async function generateReply(userId: string, chatId: number, incoming: string, p
   return result.slice(0, 4000);
 }
 
+async function refreshChatMemory(userId: string, chatId: number): Promise<void> {
+  if (!openRouterKey) return;
+  try {
+    const [memory] = await sql`
+      select summary, last_message_id from chat_memories
+      where user_id = ${userId} and chat_id = ${chatId}
+    `;
+    const checkpoint = memory?.last_message_id ?? 0;
+    const batch = await sql`
+      select id, direction, body from messages
+      where user_id = ${userId} and chat_id = ${chatId} and id > ${checkpoint}
+      order by id asc limit 80
+    `;
+    if (batch.length < 12) return;
+    const transcript = batch.map((m: any) =>
+      (m.direction === 'incoming' ? 'Собеседник: ' : 'Ассистент: ') + String(m.body).slice(0, 1600)
+    ).join('\\n');
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + openRouterKey,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': process.env.PUBLIC_BASE_URL || 'https://localhost',
+        'X-Title': 'TG Assis Memory'
+      },
+      body: JSON.stringify({
+        model, temperature: 0.2, max_tokens: 260,
+        messages: [
+          { role: 'system', content: 'Обнови краткую долговременную память об одном диалоге. Сохраняй только устойчивые факты, интересы, предпочтения и незавершённые темы, прямо подтверждённые сообщениями. Не выдумывай. Не сохраняй пароли, коды, платёжные реквизиты, медицинские сведения, точные адреса или иные чувствительные данные. При противоречии предпочитай последнее прямое уточнение. Верни резюме на русском языке не длиннее 160 слов, без вступления.' },
+          { role: 'user', content: JSON.stringify({ previous_memory: memory?.summary || '', new_messages: transcript }) }
+        ]
+      })
+    });
+    if (!response.ok) throw new Error('Memory provider returned ' + response.status);
+    const data = await response.json() as { choices?: { message?: { content?: string } }[] };
+    const summary = data.choices?.[0]?.message?.content?.trim().slice(0, 4500);
+    if (!summary) return;
+    await sql`
+      insert into chat_memories (user_id, chat_id, summary, last_message_id)
+      values (${userId}, ${chatId}, ${summary}, ${batch[batch.length - 1].id})
+      on conflict (user_id, chat_id) do update set
+        summary = excluded.summary, last_message_id = excluded.last_message_id, updated_at = now()
+    `;
+  } catch (error) {
+    app.log.warn({ error, chatId }, 'Could not refresh chat memory');
+  }
+}
+
 async function notifyOwner(ownerChatId: number, text: string) {
   await telegram("sendMessage", { chat_id: ownerChatId, text, disable_web_page_preview: true });
 }
