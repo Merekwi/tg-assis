@@ -9,14 +9,13 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    env:
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      MINI_APP_URL: https://merekwi.github.io/tg-assis/
     steps:
       - name: Check required secrets
         shell: bash
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           test -n "$NEON_API_KEY" || { echo "::error::Add NEON_API_KEY in repository Actions secrets."; exit 1; }
           test -n "$TELEGRAM_BOT_TOKEN" || { echo "::error::Add TELEGRAM_BOT_TOKEN in repository Actions secrets."; exit 1; }
@@ -39,11 +38,14 @@ jobs:
       - name: Install Neon CLI
         run: npm install --global neon
 
-      - name: Link Neon production branch
-        run: neon link --project-id falling-rain-81241481 --branch main --no-env-pull
-
       - name: Deploy Neon Function
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MINI_APP_URL: https://merekwi.github.io/tg-assis/
         run: |
+          neon link --project-id falling-rain-81241481 --branch main --no-env-pull
           neon functions deploy tgassis --src src/index.ts --branch main \
             --env "TELEGRAM_BOT_TOKEN=$TELEGRAM_BOT_TOKEN" \
             --env "OPENROUTER_API_KEY=$OPENROUTER_API_KEY" \
