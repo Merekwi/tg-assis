@@ -16,67 +16,45 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install dependencies and Neon CLI
+      - name: Install project dependencies and Neon CLI
         run: |
           npm install
           npm install --global neon
 
-      - name: Link Neon project
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: neon link --org-id org-divine-math-06749229 --project-id falling-rain-81241481 --branch main --no-env-pull
-
-      - name: Link Neon project
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: neon link --org-id org-divine-math-06749229 --project-id falling-rain-81241481 --branch main --no-env-pull
-
-      - name: Check required secrets
+      - name: Validate required secrets
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: |
-          test -n "$NEON_API_KEY" || { echo "::error::Missing NEON_API_KEY repository secret"; exit 1; }
-          test -n "$TELEGRAM_BOT_TOKEN" || { echo "::error::Missing TELEGRAM_BOT_TOKEN repository secret"; exit 1; }
-          test -n "$OPENROUTER_API_KEY" || { echo "::error::Missing OPENROUTER_API_KEY repository secret"; exit 1; }
-
-      - name: Generate webhook secret
-        id: webhook
         shell: bash
-        run: echo "value=$(openssl rand -hex 32)" >> "$GITHUB_OUTPUT"
+        run: |
+          test -n "$NEON_API_KEY" || { echo "::error::Add NEON_API_KEY in GitHub Actions secrets."; exit 1; }
+          test -n "$TELEGRAM_BOT_TOKEN" || { echo "::error::Add TELEGRAM_BOT_TOKEN in GitHub Actions secrets."; exit 1; }
+          test -n "$OPENROUTER_API_KEY" || { echo "::error::Add OPENROUTER_API_KEY in GitHub Actions secrets."; exit 1; }
 
-      - name: Deploy Neon Function
+      - name: Link the existing Neon project
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: neon link --org-id org-divine-math-06749229 --project-id falling-rain-81241481 --branch main --no-env-pull
+
+      - name: Build and deploy the Neon Function
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ steps.webhook.outputs.value }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           MINI_APP_URL: https://merekwi.github.io/tg-assis/
+        shell: bash
         run: |
           neon functions deploy tgassis \
-            --project-id falling-rain-81241481 \
             --branch main \
             --src src/index.ts \
             --runtime nodejs24 \
             --env "TELEGRAM_BOT_TOKEN=$TELEGRAM_BOT_TOKEN" \
-            --env "TELEGRAM_WEBHOOK_SECRET=$TELEGRAM_WEBHOOK_SECRET" \
             --env "OPENROUTER_API_KEY=$OPENROUTER_API_KEY" \
             --env "MINI_APP_URL=$MINI_APP_URL" \
             --wait
 
-      - name: Check deployed API health
+      - name: Verify API and Telegram setup
         run: |
           curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors \
             "https://br-divine-mud-bg4yk8bu-tgassis.compute.c-9.eu-central-1.aws.neon.tech/health"
-
-      - name: Register Telegram webhook and Mini App menu
-        env:
-          TELEGRAM_WEBHOOK_SECRET: ${{ steps.webhook.outputs.value }}
-        run: |
-          curl --fail --silent --show-error \
-            -X POST \
-            "https://br-divine-mud-bg4yk8bu-tgassis.compute.c-9.eu-central-1.aws.neon.tech/admin/register-webhook" \
-            -H "x-setup-secret: $TELEGRAM_WEBHOOK_SECRET" \
-            -H "content-type: application/json" \
-            --data '{}'
