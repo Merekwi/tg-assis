@@ -489,7 +489,7 @@
         title.textContent = chat.title || 'Без названия';
         const desc = document.createElement('div');
         desc.className = 'chat-description';
-        desc.textContent = (profile.name ? 'AI-персонаж · ' + profile.name : 'Персонаж ещё не настроен') + (chat.type === 'business' ? ' · Business' : '');
+        desc.textContent = profile.name ? 'AI-персонаж · ' + profile.name : (chat.type === 'business' ? 'Настрой ИИ для этого Business-чата' : 'Персонаж ещё не настроен');
         const status = document.createElement('div');
         status.className = 'chat-status';
         const dot = document.createElement('span');
@@ -573,7 +573,7 @@
       currentChat = chat;
       const p = defaults(chat.profile);
       $('editorChatTitle').textContent = chat.title || 'Без названия';
-      $('editorChatMeta').textContent = (chat.type === 'group' ? 'Групповой чат' : 'Личный чат') + ' · отдельный AI-профиль';
+      $('editorChatMeta').textContent = (chat.type === 'business' ? 'Telegram Business' : chat.type === 'group' ? 'Групповой чат' : 'Личный чат') + ' · отдельный AI-профиль';
       ['name','persona','topic','goal','personality','style','language'].forEach(key => { $(key).value = p[key] == null ? '' : p[key]; });
       $('enabled').checked = p.enabled !== false;
       setAutonomy(p.autonomy);
@@ -627,7 +627,7 @@
     async function openConversation() {
       if (!currentChat) return;
       $('inboxTitle').textContent = currentChat.title || 'Переписка';
-      $('inboxMeta').textContent = currentChat.type === 'group' ? 'Групповой чат · последние 60 сообщений' : 'Личный диалог · последние 60 сообщений';
+      $('inboxMeta').textContent = currentChat.type === 'business' ? 'Telegram Business · последние 60 обработанных сообщений' : currentChat.type === 'group' ? 'Групповой чат · последние 60 сообщений' : 'Личный диалог · последние 60 сообщений';
       $('conversationMessages').innerHTML = '<div class="message-empty">Загружаем историю…</div>';
       setView('inboxView');
       try {
