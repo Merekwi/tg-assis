@@ -277,7 +277,7 @@ async function handleOwnerCommand(message: TgMessage) {
   if (text === "/start" || text === "/help") {
     const user = await ensureUser(fromId);
     await notifyOwner(fromId,
-      "TG Assis готов к настройке.\n\n/status — состояние\n/pause — выключить ассистента\n/resume — включить ассистента\n\nПрофиль и подключение Telegram Business настраиваются в панели управления.");
+      "TG Assis готов к настройке.\n\nНапишите сообщение, чтобы поговорить со своим AI-ассистентом.\nДобавьте бота в группу и отправьте /bind, чтобы подключить её.\n/status — состояние\n/pause — выключить ассистента\n/resume — включить ассистента.");
     return;
   }
   const [user] = await sql`select id from app_users where telegram_user_id = ${fromId}`;
@@ -346,7 +346,10 @@ app.post("/webhook/telegram", async (request, reply) => {
         }
       }
     }
-    if (update.message) {\n      await handleOwnerCommand(update.message);\n      await handleRegularMessage(update.message);\n    }
+    if (update.message) {
+      await handleOwnerCommand(update.message);
+      await handleRegularMessage(update.message);
+    }
     return reply.send({ ok: true });
   } catch (error) {
     request.log.error(error);
