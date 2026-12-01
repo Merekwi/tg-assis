@@ -355,7 +355,7 @@
             <section class="panel">
               <div class="panel-heading"><span class="panel-number">05</span><div><h2>Состояние ассистента</h2><p>Включение для этого чата</p></div></div>
               <div class="toggle-row">
-                <div class="toggle-copy"><strong>AI-персонаж активен</strong><span>Может обрабатывать новые сообщения в этом чате</span></div>
+                <div class="toggle-copy"><strong>Разрешить ИИ отвечать в этом чате</strong><span>Если выключено, бот только сохраняет новые сообщения и не пишет собеседнику</span></div>
                 <label class="switch"><input id="enabled" type="checkbox" checked><span class="switch-track"></span></label>
               </div>
             </section>
@@ -529,9 +529,14 @@
         const status = document.createElement('div');
         status.className = 'chat-status';
         const dot = document.createElement('span');
-        dot.className = 'status-dot' + (!chat.profile || profile.enabled === false ? ' off' : '');
+        const repliesEnabled = chat.type === 'business'
+          ? chat.reply_enabled === true
+          : Boolean(chat.profile && profile.enabled !== false);
+        dot.className = 'status-dot' + (!repliesEnabled ? ' off' : '');
         const label = document.createElement('span');
-        label.textContent = !chat.profile ? 'Готов к настройке' : (profile.enabled === false ? 'Выключен' : 'Активен');
+        label.textContent = chat.type === 'business'
+          ? (repliesEnabled ? 'Ответы включены' : 'Ответы выключены')
+          : (!chat.profile ? 'Готов к настройке' : (profile.enabled === false ? 'Выключен' : 'Активен'));
         status.append(dot,label);
         info.append(title,identity,desc,status);
         const arrow = document.createElement('span');
@@ -544,7 +549,7 @@
     }
     function updateStats() {
       $('chatCount').textContent = chats.length;
-      $('activeCount').textContent = chats.filter(c => c.profile && c.profile.enabled !== false).length;
+      $('activeCount').textContent = chats.filter(c => c.type === 'business' ? c.reply_enabled === true : (c.profile && c.profile.enabled !== false)).length;
       $('personaCount').textContent = chats.filter(c => c.profile && c.profile.name).length;
     }
     function showError(message) {
@@ -634,7 +639,8 @@
       }
     }
 
-    function defaults(profile) {
+    function defaults(profile, chat) {
+      const businessChat = chat && chat.type === 'business';
       return Object.assign({
         name:'Мой персонаж',
         persona:'',
@@ -644,7 +650,7 @@
         style:'Кратко и естественно',
         language:'ru',
         autonomy:'mixed',
-        enabled:true
+        enabled: businessChat ? chat.reply_enabled === true : true
       }, profile || {});
     }
     function setAutonomy(value) {
@@ -662,7 +668,7 @@
     }
     function openEditor(chat) {
       currentChat = chat;
-      const p = defaults(chat.profile);
+      const p = defaults(chat.profile, chat);
       $('editorChatTitle').textContent = chat.title || 'Без названия';
       $('editorChatMeta').textContent =
         (chat.type === 'business' ? 'Чат секретаря' : chat.type === 'group' ? 'Групповой чат' : 'Личный чат') +
@@ -695,8 +701,12 @@
           body:JSON.stringify(profile)
         });
         currentChat.profile = profile;
+        currentChat.reply_enabled = currentChat.type === 'business' ? profile.enabled : currentChat.reply_enabled;
         const index = chats.findIndex(c => String(c.chat_id) === String(currentChat.chat_id));
-        if (index >= 0) chats[index].profile = profile;
+        if (index >= 0) {
+          chats[index].profile = profile;
+          if (chats[index].type === 'business') chats[index].reply_enabled = profile.enabled;
+        }
         updateStats();
         renderChats();
         showToast('Настройки сохранены');
