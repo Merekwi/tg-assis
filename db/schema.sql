@@ -8,7 +8,7 @@ create table if not exists app_users (
 
 create table if not exists assistant_profiles (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references app_users(id) on delete cascade,
+  user_id uuid not null unique references app_users(id) on delete cascade,
   name text not null default 'Мой ассистент',
   language text not null default 'ru',
   topic text not null default 'Непринуждённое общение',
