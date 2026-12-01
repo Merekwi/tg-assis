@@ -1,5 +1,7 @@
 name: Deploy TG Assis backend
 
+# Deploys the current webhook handler and authenticated Mini App API.
+
 on:
   push:
     branches: [main]
