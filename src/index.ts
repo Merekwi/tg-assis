@@ -1,4 +1,3 @@
-import "dotenv/config";
 import Fastify from "fastify";
 import postgres from "postgres";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -20,15 +19,14 @@ type Update = {
   message?: TgMessage;
 };
 
-const required = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "OPENROUTER_API_KEY", "DATABASE_URL"] as const;
-for (const key of required) if (!process.env[key]) throw new Error(`Missing environment variable: ${key}`);
-
-const botToken = process.env.TELEGRAM_BOT_TOKEN!;
-const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET!;
-const openRouterKey = process.env.OPENROUTER_API_KEY!;
+const botToken = process.env.TELEGRAM_BOT_TOKEN || "";
+const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET || "";
+const openRouterKey = process.env.OPENROUTER_API_KEY || "";
 const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
 const miniAppUrl = process.env.MINI_APP_URL || "https://merekwi.github.io/tg-assis/";
-const sql = postgres(process.env.DATABASE_URL!, { max: 10, idle_timeout: 20, connect_timeout: 10 });
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error("Neon did not inject DATABASE_URL for this function.");
+const sql = postgres(databaseUrl, { max: 5, idle_timeout: 20, connect_timeout: 10 });
 const app = Fastify({ logger: true, bodyLimit: 1024 * 1024 });
 
 const miniAppOrigin = "https://merekwi.github.io";
@@ -97,6 +95,7 @@ async function getChatProfile(userId: string, chatId: number) {
   return custom ? { ...base, ...custom, enabled: custom.enabled && base.enabled } : base;
 }
 function verifyMiniApp(initData: string) {
+  if (!botToken) throw new Error("Telegram bot token is not configured on the backend.");
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
   if (!hash) throw new Error("Missing initData hash");
@@ -132,6 +131,7 @@ function needsApproval(text: string, profile: any): string | null {
 }
 
 async function generateReply(userId: string, chatId: number, incoming: string, profile: any): Promise<string> {
+  if (!openRouterKey) throw new Error("OpenRouter API key is not configured on the backend.");
   const history = await sql`
     select direction, body from messages
     where user_id = ${userId} and chat_id = ${chatId}
@@ -373,7 +373,27 @@ async function handleOwnerCommand(message: TgMessage) {
   }
 }
 
-app.get("/health", async () => ({ ok: true, service: "tg-assis" }));
+app.get("/health", async () => ({ ok: true, service: "tg-assis", runtime: "neon-functions" }));
+
+app.post("/admin/register-webhook", async (request: any, reply) => {
+  const supplied = String(request.headers["x-setup-secret"] || "");
+  if (!webhookSecret || !botToken) return reply.code(503).send({ error: "Telegram secrets are not configured." });
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(webhookSecret);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return reply.code(401).send({ error: "Unauthorized" });
+  const host = String(request.headers["x-forwarded-host"] || request.headers.host || "");
+  const proto = String(request.headers["x-forwarded-proto"] || "https");
+  const webhookUrl = `${proto.split(",")[0]}://${host.split(",")[0]}/webhook/telegram`;
+  await telegram("setWebhook", {
+    url: webhookUrl,
+    secret_token: webhookSecret,
+    allowed_updates: ["message", "business_connection", "business_message", "edited_business_message"]
+  });
+  await telegram("setChatMenuButton", {
+    menu_button: { type: "web_app", text: "Открыть TG Assis", web_app: { url: miniAppUrl } }
+  });
+  return { ok: true, webhook_url: webhookUrl, mini_app_url: miniAppUrl, menu_button: "set" };
+});
 
 app.get("/app", async (_request, reply) => reply.type("text/html; charset=utf-8").send(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="https://telegram.org/js/telegram-web-app.js"></script><title>TG Assis</title><style>
 :root{color-scheme:dark;--bg:#10131d;--panel:#1b2230;--line:#30394a;--text:#f4f6fb;--muted:#9ba8bd;--accent:#8b7cff}*{box-sizing:border-box}body{margin:0;padding:22px 16px 40px;background:radial-gradient(at 90% 0%,#302750,transparent 40%),var(--bg);color:var(--text);font:15px system-ui;max-width:720px;margin:auto}.brand{font-size:24px;font-weight:850;margin-bottom:22px}.brand span{color:var(--accent)}.hero,.item,.editor{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;margin:12px 0}.hero{background:linear-gradient(130deg,#292349,#1b2230);border-color:#49406f}.muted,small{color:var(--muted)}button,.item{font:inherit;color:var(--text)}.item{width:100%;text-align:left;display:block}.field{margin:14px 0}.field label{display:block;color:var(--muted);font-size:11px;font-weight:750;margin-bottom:6px}.field input,.field textarea,.field select{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;background:#111722;color:var(--text);font:inherit}.field textarea{min-height:75px}.primary{width:100%;padding:14px;border:0;border-radius:12px;background:var(--accent);color:white;font-weight:800}.hidden{display:none}.back{background:none;border:0;color:#c9c1ff;padding:0}.status{color:var(--muted);font-size:12px;text-align:center;margin:12px}
@@ -414,6 +434,7 @@ app.put("/api/chats/:chatId/profile", async (request:any, reply) => {
 
 
 app.post("/webhook/telegram", async (request, reply) => {
+  if (!webhookSecret) return reply.code(503).send({ ok: false, error: "Webhook secret is not configured." });
   const token = request.headers["x-telegram-bot-api-secret-token"];
   if (token !== webhookSecret) return reply.code(401).send({ ok: false });
   const update = request.body as Update;
@@ -445,5 +466,27 @@ app.post("/webhook/telegram", async (request, reply) => {
   }
 });
 
-const port = Number(process.env.PORT || 3000);
-await app.listen({ port, host: "0.0.0.0" });
+// Neon Functions invoke a Web-standard fetch handler. Fastify's inject adapter
+// keeps the existing routes, hooks and JSON handling without opening a TCP listener.
+const fastifyReady = app.ready();
+export default {
+  async fetch(request: Request): Promise<Response> {
+    await fastifyReady;
+    const url = new URL(request.url);
+    const method = request.method.toUpperCase();
+    const payload = method === "GET" || method === "HEAD" ? undefined : await request.text();
+    const result = await app.inject({
+      method: method as any,
+      url: url.pathname + url.search,
+      headers: Object.fromEntries(request.headers.entries()),
+      payload
+    });
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(result.headers)) {
+      if (["connection", "keep-alive", "transfer-encoding", "upgrade", "trailer", "content-length"].includes(key.toLowerCase())) continue;
+      if (Array.isArray(value)) value.forEach(item => headers.append(key, String(item)));
+      else if (value !== undefined) headers.set(key, String(value));
+    }
+    return new Response(result.body || null, { status: result.statusCode, headers });
+  }
+};
