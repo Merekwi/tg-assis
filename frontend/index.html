@@ -4,11 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0e16">
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="./config.js?v=2"></script>
+  <meta name="color-scheme" content="dark">
   <title>TG Assis — управление AI</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
     :root {
       color-scheme: dark;
       --bg:#0b0e16; --surface:#121724; --surface-2:#171e2e; --surface-3:#1d2638;
@@ -16,7 +14,7 @@
       --text:#f2f5fc; --muted:#8d9ab1; --muted-2:#64728b;
       --violet:#8d7cff; --violet-light:#b0a5ff; --cyan:#66d8d1;
       --lime:#c4ef83; --danger:#fa858e; --radius:22px;
-      font-family:'DM Sans',system-ui,-apple-system,sans-serif;
+      font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
     }
     *{box-sizing:border-box}
     html{min-height:100%;background:var(--bg)}
@@ -29,7 +27,7 @@
     .brand{display:flex;align-items:center;gap:11px}
     .brand-mark{width:36px;height:36px;border-radius:12px;background:linear-gradient(145deg,#9c8bff,#6554d8);display:grid;place-items:center;box-shadow:0 7px 25px rgba(113,91,229,.28)}
     .brand-mark svg{width:21px;height:21px}
-    .brand-name{font:800 16px Manrope,sans-serif;letter-spacing:-.5px}
+    .brand-name{font:800 16px system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:-.5px}
     .brand-name span{color:var(--violet-light)}
     .brand-caption{font-size:10px;color:var(--muted);letter-spacing:1.2px;text-transform:uppercase;margin-top:1px}
     .user-chip{height:37px;display:flex;align-items:center;gap:8px;padding:4px 10px 4px 5px;border:1px solid var(--line);border-radius:30px;background:rgba(255,255,255,.025);color:var(--muted);font-size:12px}
@@ -43,7 +41,7 @@
     .hero:after{content:"";position:absolute;right:-76px;top:-154px;width:340px;height:340px;border:1px solid rgba(173,164,255,.15);border-radius:50%;box-shadow:0 0 0 28px rgba(173,164,255,.025),0 0 0 58px rgba(173,164,255,.025),0 0 0 91px rgba(173,164,255,.02);pointer-events:none}
     .hero-content{position:relative;z-index:1;max-width:610px}
     h1,h2,h3,p{margin-top:0}
-    .hero h1{font:800 clamp(28px,5vw,43px)/1.08 Manrope,sans-serif;letter-spacing:-1.7px;margin:14px 0 11px;max-width:540px}
+    .hero h1{font:800 clamp(28px,5vw,43px)/1.08 system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:-1.7px;margin:14px 0 11px;max-width:540px}
     .hero h1 span{color:#b8afff}
     .hero-copy{max-width:490px;color:#abb5ca;line-height:1.65;font-size:13px;margin:0}
     .hero-bottom{display:flex;align-items:center;gap:11px;margin-top:23px;flex-wrap:wrap}
@@ -54,10 +52,10 @@
     .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:15px 0 29px}
     .stat{border:1px solid var(--line);background:rgba(18,23,36,.78);border-radius:17px;padding:14px 16px;min-height:76px}
     .stat-label{color:var(--muted);font-size:10px;letter-spacing:.45px}
-    .stat-value{font:800 22px Manrope,sans-serif;letter-spacing:-.7px;margin-top:4px}
+    .stat-value{font:800 22px system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:-.7px;margin-top:4px}
     .stat-value small{font:600 11px 'DM Sans',sans-serif;color:var(--muted);letter-spacing:0;margin-left:3px}
     .section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 1px 14px}
-    .section-head h2{font:800 19px Manrope,sans-serif;letter-spacing:-.55px;margin:0}
+    .section-head h2{font:800 19px system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:-.55px;margin:0}
     .section-sub{font-size:11px;color:var(--muted);margin-top:4px}
     .text-link{border:0;background:none;color:var(--violet-light);font-size:11px;font-weight:700;padding:6px 0}
     .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:13px}
@@ -71,7 +69,7 @@
     .chat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
     .chat-card{position:relative;display:flex;align-items:center;gap:13px;min-width:0;padding:15px;border-radius:17px;border:1px solid var(--line);background:linear-gradient(140deg,rgba(23,30,46,.95),rgba(17,23,36,.95));text-align:left;color:var(--text);transition:border-color .18s,transform .18s}
     .chat-card:hover{border-color:rgba(160,147,255,.4);transform:translateY(-1px)}
-    .chat-avatar{width:43px;height:43px;flex:none;display:grid;place-items:center;border-radius:14px;font:800 15px Manrope,sans-serif;color:#d9d4ff;background:linear-gradient(145deg,#514b80,#292e4c)}
+    .chat-avatar{width:43px;height:43px;flex:none;display:grid;place-items:center;border-radius:14px;font:800 15px system-ui,-apple-system,'Segoe UI',sans-serif;color:#d9d4ff;background:linear-gradient(145deg,#514b80,#292e4c)}
     .chat-avatar.group{color:#a9e8df;background:linear-gradient(145deg,#285a63,#203a4c)}
     .chat-info{min-width:0;flex:1}
     .chat-title{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -82,7 +80,7 @@
     .chat-arrow{color:#71809a;font-size:19px;margin-left:1px}
     .empty-state{grid-column:1/-1;text-align:center;padding:30px 20px;border:1px dashed var(--line-strong);border-radius:18px;background:rgba(18,23,36,.45)}
     .empty-icon{width:48px;height:48px;margin:0 auto 12px;border-radius:15px;display:grid;place-items:center;background:rgba(141,124,255,.13);color:#b6aaff}
-    .empty-state h3{font:800 15px Manrope,sans-serif;margin:0 0 6px}
+    .empty-state h3{font:800 15px system-ui,-apple-system,'Segoe UI',sans-serif;margin:0 0 6px}
     .empty-state p{max-width:360px;margin:0 auto;color:var(--muted);font-size:11px;line-height:1.6}
     .connection-banner{display:flex;align-items:flex-start;gap:11px;padding:13px 15px;border-radius:14px;background:rgba(196,239,131,.055);border:1px solid rgba(196,239,131,.14);margin-top:17px}
     .connection-banner svg{width:17px;height:17px;flex:none;color:var(--lime);margin-top:1px}
@@ -92,7 +90,7 @@
     .error-banner.show{display:block}
     .system-check{margin:0 0 18px}
     .system-check-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
-    .system-check-head h2{font:800 13px Manrope,sans-serif;margin:0 0 5px}
+    .system-check-head h2{font:800 13px system-ui,-apple-system,'Segoe UI',sans-serif;margin:0 0 5px}
     .system-check-head p{font-size:10px;line-height:1.5;color:var(--muted);margin:0}
     .system-check-result{margin-top:13px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:rgba(10,14,22,.45);color:#c3cde0;font-size:10px;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere}
     @media(max-width:520px){.system-check-head{align-items:flex-start;flex-direction:column}.system-check-head button{width:100%}}
@@ -104,14 +102,14 @@
     .editor-hero{display:flex;align-items:center;gap:15px;padding:19px;border:1px solid rgba(166,152,255,.18);border-radius:19px;background:linear-gradient(115deg,rgba(48,43,83,.72),rgba(21,34,48,.72));margin-bottom:14px}
     .editor-avatar{width:52px;height:52px;flex:none;display:grid;place-items:center;border-radius:17px;background:linear-gradient(145deg,#9b8bff,#584ac2);box-shadow:0 8px 24px rgba(112,90,222,.25)}
     .editor-avatar svg{width:26px;height:26px}
-    .editor-hero h1{font:800 21px Manrope,sans-serif;letter-spacing:-.65px;margin:0 0 4px}
+    .editor-hero h1{font:800 21px system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:-.65px;margin:0 0 4px}
     .editor-hero p{font-size:11px;color:#a1abc1;margin:0}
     .editor-layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(240px,.8fr);gap:14px;align-items:start}
     .editor-main{display:grid;gap:12px}
     .panel{border:1px solid var(--line);border-radius:18px;background:rgba(18,23,36,.86);padding:18px}
     .panel-heading{display:flex;align-items:center;gap:10px;margin-bottom:15px}
     .panel-number{width:25px;height:25px;border-radius:8px;display:grid;place-items:center;background:rgba(141,124,255,.13);color:#bcb2ff;font-size:10px;font-weight:800}
-    .panel-heading h2{font:800 13px Manrope,sans-serif;margin:0}
+    .panel-heading h2{font:800 13px system-ui,-apple-system,'Segoe UI',sans-serif;margin:0}
     .panel-heading p{font-size:10px;color:var(--muted);margin:3px 0 0}
     .field{margin-top:12px}
     .field:first-of-type{margin-top:0}
@@ -141,7 +139,7 @@
     .choice small{display:block;color:var(--muted);font-size:10px;line-height:1.45;margin-top:3px}
     .preview-card{position:sticky;top:12px;border:1px solid rgba(102,216,209,.16);border-radius:18px;padding:17px;background:linear-gradient(160deg,rgba(28,61,68,.28),rgba(18,23,36,.9) 55%)}
     .preview-kicker{font-size:9px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--cyan)}
-    .preview-card h3{font:800 14px Manrope,sans-serif;margin:8px 0 12px}
+    .preview-card h3{font:800 14px system-ui,-apple-system,'Segoe UI',sans-serif;margin:8px 0 12px}
     .bubble{padding:12px;border-radius:13px 13px 13px 4px;background:#1c2937;border:1px solid rgba(102,216,209,.1);color:#d6e3e8;font-size:11px;line-height:1.6}
     .bubble-meta{font-size:9px;color:#8297a2;margin-top:7px}
     .preview-foot{font-size:10px;line-height:1.5;color:var(--muted);margin:13px 0 0}
@@ -182,11 +180,11 @@
     .control-tile{min-height:92px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;border:1px solid var(--line);border-radius:17px;background:rgba(18,23,36,.72);color:var(--text);text-align:left}
     .control-tile strong{display:block;font-size:12px}
     .control-tile small{display:block;margin-top:5px;color:var(--muted);font-size:10px;line-height:1.45}
-    .tile-number{font:800 24px Manrope,sans-serif;color:#c6bdff}
+    .tile-number{font:800 24px system-ui,-apple-system,'Segoe UI',sans-serif;color:#c6bdff}
     .editor-actions{display:flex;gap:9px;flex-wrap:wrap;margin:-3px 0 14px}
     .editor-actions button{font-size:11px}
     .page-heading{margin:5px 0 16px}
-    .page-heading h1{font:800 25px Manrope,sans-serif;letter-spacing:-.8px;margin:9px 0 5px}
+    .page-heading h1{font:800 25px system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:-.8px;margin:9px 0 5px}
     .page-heading p{font-size:11px;line-height:1.55;color:var(--muted);margin:0}
     .message-list,.approval-list{display:grid;gap:10px}
     .message-empty,.approval-empty{padding:27px 19px;border:1px dashed var(--line-strong);border-radius:16px;color:var(--muted);font-size:11px;line-height:1.6;text-align:center}
@@ -410,10 +408,10 @@
       <section class="view" id="setupView">
         <div class="editor-top"><button class="back-btn" id="setupBack"><span>←</span> К чатам</button><span class="editing-label">Быстрый старт</span></div>
         <div class="eyebrow">Подключение</div>
-        <h1 style="font:800 29px/1.15 Manrope,sans-serif;letter-spacing:-1px;margin:14px 0 8px">Сначала подключи чат.<br><span style="color:#b8afff">Остальное настроим здесь.</span></h1>
+        <h1 style="font:800 29px/1.15 system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:-1px;margin:14px 0 8px">Сначала подключи чат.<br><span style="color:#b8afff">Остальное настроим здесь.</span></h1>
         <p style="max-width:520px;color:var(--muted);font-size:12px;line-height:1.65">TG Assis не получает доступ ко всем твоим перепискам автоматически. Подключение выполняется отдельно для каждого нужного чата.</p>
         <div class="setup-list">
-          <div class="setup-step"><span>01</span><div><strong>Выбери чаты в Telegram Business</strong><p>Открой Telegram → Настройки → Telegram Business → Чат-боты → TG Assis. В доступе к чатам отметь существующие и/или новые диалоги, которыми бот должен управлять. Само подключение аккаунта ещё не даёт доступ ко всем чатам.</p></div></div>
+          <div class="setup-step"><span>01</span><div><strong>Выбери чаты для секретаря</strong><p>Открой Telegram → Настройки → Чат-боты / Секретарь → TG Assis. В доступе к чатам отметь существующие и/или новые диалоги, которыми бот должен управлять. Само подключение аккаунта ещё не даёт доступ ко всем чатам.</p></div></div>
           <div class="setup-step"><span>02</span><div><strong>Проверь работу на входящем сообщении</strong><p>Попроси другого человека написать тебе в один из разрешённых диалогов. TG Assis обрабатывает входящие сообщения, отправленные собеседником. После первого такого сообщения чат появится в кабинете.</p></div></div>
           <div class="setup-step"><span>03</span><div><strong>Групповой чат</strong><p>Добавь бота администратором группы и отправь команду <code>/bind</code>. После первого сообщения группа появится в списке.</p></div></div>
           <div class="setup-step"><span>04</span><div><strong>Настрой своего персонажа</strong><p>Вернись на главную, выбери подключённый чат и задай имя, роль, контекст, стиль и режим самостоятельности.</p></div></div>
@@ -424,6 +422,8 @@
   </div>
   <div class="toast" id="toast"></div>
 
+  <script src="./config.js?v=3"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     const tg = window.Telegram && window.Telegram.WebApp;
     if (tg) {
@@ -492,7 +492,7 @@
         const empty = document.createElement('div');
         empty.className = 'empty-state';
         const title = chats.length ? 'Ничего не найдено' : 'Пока нет подключённых чатов';
-        const body = chats.length ? 'Измени поисковый запрос или фильтр.' : 'Личный чат появится после первого нового сообщения, полученного ботом через Telegram Business. Для обычного режима открой личный чат с ботом и отправь /start, а в группе добавь бота администратором и отправь /bind.';
+        const body = chats.length ? 'Измени поисковый запрос или фильтр.' : 'Чат секретаря появится после первого нового входящего сообщения от собеседника. Для обычного режима открой личный чат с ботом и отправь /start, а в группе добавь бота администратором и отправь /bind.';
         empty.innerHTML = '<div class="empty-icon">+</div><h3>' + title + '</h3><p>' + body + '</p>';
         root.appendChild(empty);
         return;
@@ -512,7 +512,7 @@
         title.textContent = chat.title || 'Без названия';
         const desc = document.createElement('div');
         desc.className = 'chat-description';
-        desc.textContent = profile.name ? 'AI-персонаж · ' + profile.name : (chat.type === 'business' ? 'Настрой ИИ для этого Business-чата' : 'Персонаж ещё не настроен');
+        desc.textContent = profile.name ? 'AI-персонаж · ' + profile.name : (chat.type === 'business' ? 'Настрой ИИ для этого чата секретаря' : 'Персонаж ещё не настроен');
         const status = document.createElement('div');
         status.className = 'chat-status';
         const dot = document.createElement('span');
@@ -651,7 +651,7 @@
       currentChat = chat;
       const p = defaults(chat.profile);
       $('editorChatTitle').textContent = chat.title || 'Без названия';
-      $('editorChatMeta').textContent = (chat.type === 'business' ? 'Telegram Business' : chat.type === 'group' ? 'Групповой чат' : 'Личный чат') + ' · отдельный AI-профиль';
+      $('editorChatMeta').textContent = (chat.type === 'business' ? 'Чат секретаря' : chat.type === 'group' ? 'Групповой чат' : 'Личный чат') + ' · отдельный AI-профиль';
       ['name','persona','topic','goal','personality','style','language'].forEach(key => { $(key).value = p[key] == null ? '' : p[key]; });
       $('enabled').checked = p.enabled !== false;
       setAutonomy(p.autonomy);
