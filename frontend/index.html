@@ -438,7 +438,10 @@
     }
 
     const API_BASE = String(window.TG_ASSIS_API_BASE || '').replace(/\/+$/, '');
-    const initData = tg && tg.initData ? tg.initData : '';
+    function getTelegramInitData() {
+      const webApp = window.Telegram && window.Telegram.WebApp;
+      return webApp && typeof webApp.initData === 'string' ? webApp.initData : '';
+    }
     const $ = id => document.getElementById(id);
     let chats = [];
     let currentChat = null;
@@ -466,7 +469,13 @@
     }
     async function api(path, options) {
       if (!API_BASE || API_BASE.includes('YOUR_BACKEND_HOST')) throw new Error('Сервер приложения ещё не подключён. Интерфейс опубликован, но API пока не настроен.');
-      if (!initData) throw new Error('Открой Mini App через Telegram, чтобы авторизоваться.');
+      const initData = getTelegramInitData();
+      if (!initData) {
+        const webAppDetected = Boolean(window.Telegram && window.Telegram.WebApp);
+        throw new Error(webAppDetected
+          ? 'Telegram открыл страницу без данных Mini App. Закрой окно и запусти TG Assis через кнопку меню бота или кнопку «Открыть TG Assis» после /start.'
+          : 'Страница открыта как обычная веб-страница, а не как Telegram Mini App. Открой TG Assis из меню бота или через кнопку после /start.');
+      }
       const response = await fetch(API_BASE + path, Object.assign({}, options || {}, {
         headers: Object.assign({'content-type':'application/json','authorization':'tma ' + initData}, (options && options.headers) || {})
       }));
