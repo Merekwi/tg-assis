@@ -27,6 +27,7 @@ const botToken = process.env.TELEGRAM_BOT_TOKEN!;
 const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET!;
 const openRouterKey = process.env.OPENROUTER_API_KEY!;
 const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+const miniAppUrl = process.env.MINI_APP_URL || "https://merekwi.github.io/tg-assis/";
 const sql = postgres(process.env.DATABASE_URL!, { max: 10, idle_timeout: 20, connect_timeout: 10 });
 const app = Fastify({ logger: true, bodyLimit: 1024 * 1024 });
 
@@ -324,7 +325,7 @@ async function handleOwnerCommand(message: TgMessage) {
     await telegram("sendMessage", {
       chat_id: fromId,
       text: "TG Assis готов. Открой панель управления, чтобы подключить чаты и настроить отдельного ИИ-персонажа для каждого из них.\\n\\nДля групп добавь бота и отправь /bind.\\n/status — состояние\\n/pause — выключить\\n/resume — включить.",
-      ...(process.env.PUBLIC_BASE_URL ? { reply_markup: { inline_keyboard: [[{ text: "Открыть TG Assis", web_app: { url: `${process.env.PUBLIC_BASE_URL.replace(/\/$/, "")}/app` } }]] } } : {})
+      reply_markup: { inline_keyboard: [[{ text: "Открыть TG Assis", web_app: { url: miniAppUrl } }]] }
     });
     return;
   }
