@@ -30,6 +30,23 @@ const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
 const sql = postgres(process.env.DATABASE_URL!, { max: 10, idle_timeout: 20, connect_timeout: 10 });
 const app = Fastify({ logger: true, bodyLimit: 1024 * 1024 });
 
+const miniAppOrigin = "https://merekwi.github.io";
+app.addHook("onRequest", async (request, reply) => {
+  const origin = request.headers.origin;
+  if (origin === miniAppOrigin) {
+    reply.header("Access-Control-Allow-Origin", miniAppOrigin);
+    reply.header("Vary", "Origin");
+    reply.header("Access-Control-Allow-Methods", "GET, PUT, OPTIONS");
+    reply.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  }
+});
+app.options("/*", async (request, reply) => {
+  const origin = request.headers.origin;
+  if (origin !== miniAppOrigin) return reply.code(403).send({ error: "Origin not allowed" });
+  return reply.code(204).send();
+});
+
+
 async function telegram<T>(method: string, payload: Record<string, unknown>): Promise<T> {
   const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
