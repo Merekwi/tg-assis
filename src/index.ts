@@ -2,8 +2,8 @@ import Fastify from "fastify";
 import postgres from "postgres";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-type TgUser = { id: number; is_bot?: boolean; first_name?: string };
-type TgChat = { id: number; type: string; title?: string };
+type TgUser = { id: number; is_bot?: boolean; first_name?: string; last_name?: string; username?: string };
+type TgChat = { id: number; type: string; title?: string; first_name?: string; last_name?: string; username?: string };
 type TgMessage = {
   message_id: number; date: number; chat: TgChat; from?: TgUser;
   text?: string; caption?: string; business_connection_id?: string;
@@ -305,10 +305,24 @@ async function handleBusinessMessage(message: TgMessage) {
   // Ignore messages authored by the connected account owner.
   if (message.from.id === Number(connection.telegram_user_id)) return;
 
+  const chatFirstName = message.chat.first_name || message.from.first_name || null;
+  const chatLastName = message.chat.last_name || message.from.last_name || null;
+  const chatUsername = message.chat.username || message.from.username || null;
+  const chatDisplayName = message.chat.title || [chatFirstName, chatLastName].filter(Boolean).join(" ").trim() || null;
   const [chat] = await sql`
-    insert into chat_settings (user_id, business_connection_id, chat_id, chat_title)
-    values (${connection.user_id}, ${connectionId}, ${message.chat.id}, ${message.chat.title ?? null})
-    on conflict (business_connection_id, chat_id) do update set last_message_at = now(), chat_title = excluded.chat_title
+    insert into chat_settings (
+      user_id, business_connection_id, chat_id, chat_title, chat_username, chat_first_name, chat_last_name
+    )
+    values (
+      ${connection.user_id}, ${connectionId}, ${message.chat.id},
+      ${chatDisplayName}, ${chatUsername}, ${chatFirstName}, ${chatLastName}
+    )
+    on conflict (business_connection_id, chat_id) do update set
+      last_message_at = now(),
+      chat_title = coalesce(excluded.chat_title, chat_settings.chat_title),
+      chat_username = coalesce(excluded.chat_username, chat_settings.chat_username),
+      chat_first_name = coalesce(excluded.chat_first_name, chat_settings.chat_first_name),
+      chat_last_name = coalesce(excluded.chat_last_name, chat_settings.chat_last_name)
     returning *
   `;
   if (!chat?.enabled) return;
@@ -364,13 +378,24 @@ async function handleRegularMessage(message: TgMessage) {
   if (message.chat.type === "private") {
     ownerTelegramId = message.from.id;
     const directOwner = await ensureUser(ownerTelegramId);
-    const privateTitle = (message.from.first_name || "Личный чат") + " · TG Assis";
+    const privateFirstName = message.chat.first_name || message.from.first_name || null;
+    const privateLastName = message.chat.last_name || message.from.last_name || null;
+    const privateUsername = message.chat.username || message.from.username || null;
+    const privateTitle = [privateFirstName, privateLastName].filter(Boolean).join(" ").trim() || null;
     await sql`
-      insert into bot_chats (owner_user_id, chat_id, chat_title, chat_type, enabled)
-      values (${directOwner.id}, ${message.chat.id}, ${privateTitle}, 'private', true)
+      insert into bot_chats (
+        owner_user_id, chat_id, chat_title, chat_username, chat_first_name, chat_last_name, chat_type, enabled
+      )
+      values (
+        ${directOwner.id}, ${message.chat.id}, ${privateTitle}, ${privateUsername},
+        ${privateFirstName}, ${privateLastName}, 'private', true
+      )
       on conflict (chat_id) do update set
         owner_user_id = excluded.owner_user_id,
-        chat_title = excluded.chat_title,
+        chat_title = coalesce(excluded.chat_title, bot_chats.chat_title),
+        chat_username = coalesce(excluded.chat_username, bot_chats.chat_username),
+        chat_first_name = coalesce(excluded.chat_first_name, bot_chats.chat_first_name),
+        chat_last_name = coalesce(excluded.chat_last_name, bot_chats.chat_last_name),
         chat_type = 'private',
         enabled = true,
         updated_at = now()
@@ -384,6 +409,13 @@ async function handleRegularMessage(message: TgMessage) {
     `;
     if (!bound) return;
     ownerTelegramId = Number(bound.telegram_user_id);
+    await sql`
+      update bot_chats set
+        chat_title = coalesce(${message.chat.title ?? null}, chat_title),
+        chat_username = coalesce(${message.chat.username ?? null}, chat_username),
+        updated_at = now()
+      where chat_id = ${message.chat.id} and enabled = true
+    `;
   } else {
     return;
   }
@@ -455,11 +487,17 @@ async function handleOwnerCommand(message: TgMessage) {
     }
     const owner = await ensureUser(fromId);
     await sql`
-      insert into bot_chats (owner_user_id, chat_id, chat_title, chat_type, enabled)
-      values (${owner.id}, ${message.chat.id}, ${message.chat.title ?? null}, 'group', true)
+      insert into bot_chats (
+        owner_user_id, chat_id, chat_title, chat_username, chat_type, enabled
+      )
+      values (
+        ${owner.id}, ${message.chat.id}, ${message.chat.title ?? null},
+        ${message.chat.username ?? null}, 'group', true
+      )
       on conflict (chat_id) do update set
         owner_user_id = excluded.owner_user_id,
-        chat_title = excluded.chat_title,
+        chat_title = coalesce(excluded.chat_title, bot_chats.chat_title),
+        chat_username = coalesce(excluded.chat_username, bot_chats.chat_username),
         chat_type = 'group',
         enabled = true,
         updated_at = now()
@@ -478,13 +516,24 @@ async function handleOwnerCommand(message: TgMessage) {
       } catch (error) {
         app.log.warn({ error, chatId: fromId }, "Could not refresh the user's Mini App menu button");
       }
-      const privateTitle = (message.from?.first_name || 'Личный чат') + ' · TG Assis';
+      const privateFirstName = message.chat.first_name || message.from?.first_name || null;
+      const privateLastName = message.chat.last_name || message.from?.last_name || null;
+      const privateUsername = message.chat.username || message.from?.username || null;
+      const privateTitle = [privateFirstName, privateLastName].filter(Boolean).join(" ").trim() || null;
       await sql`
-        insert into bot_chats (owner_user_id, chat_id, chat_title, chat_type, enabled)
-        values (${user.id}, ${message.chat.id}, ${privateTitle}, 'private', true)
+        insert into bot_chats (
+          owner_user_id, chat_id, chat_title, chat_username, chat_first_name, chat_last_name, chat_type, enabled
+        )
+        values (
+          ${user.id}, ${message.chat.id}, ${privateTitle}, ${privateUsername},
+          ${privateFirstName}, ${privateLastName}, 'private', true
+        )
         on conflict (chat_id) do update set
           owner_user_id = excluded.owner_user_id,
-          chat_title = excluded.chat_title,
+          chat_title = coalesce(excluded.chat_title, bot_chats.chat_title),
+          chat_username = coalesce(excluded.chat_username, bot_chats.chat_username),
+          chat_first_name = coalesce(excluded.chat_first_name, bot_chats.chat_first_name),
+          chat_last_name = coalesce(excluded.chat_last_name, bot_chats.chat_last_name),
           chat_type = 'private',
           enabled = true,
           updated_at = now()
@@ -725,15 +774,98 @@ app.post("/api/assistant/test", async (request:any, reply) => {
 });
 
 app.get("/api/chats", async (request, reply) => {
- let user:any;try{user=await miniAppUser(request)}catch(e:any){return reply.code(401).send({error:e.message})}
- const rows=await sql`
- select x.chat_id::text as chat_id,x.title,x.type,p.name,p.persona,p.topic,p.goal,p.personality,p.style,p.language,p.autonomy,p.enabled
- from (
-  select chat_id,coalesce(chat_title,'Telegram Business чат') title,'business'::text type from chat_settings where user_id=${user.id}
-  union
-  select chat_id,coalesce(chat_title,case when chat_type='private' then 'Личный диалог с TG Assis' else 'Telegram группа' end) title,chat_type::text type from bot_chats where owner_user_id=${user.id} and enabled=true
- ) x left join chat_ai_profiles p on p.user_id=${user.id} and p.chat_id=x.chat_id order by x.title`;
- return {chats:rows.map((r:any)=>({chat_id:r.chat_id,title:r.title,type:r.type,profile:r.name?{name:r.name,persona:r.persona,topic:r.topic,goal:r.goal,personality:r.personality,style:r.style,language:r.language,autonomy:r.autonomy,enabled:r.enabled}:null}))};
+  let user: any;
+  try { user = await miniAppUser(request); }
+  catch (error: any) { return reply.code(401).send({ error: error.message }); }
+
+  const rows = await sql`
+    with candidates as (
+      select
+        chat_id, chat_title as title, chat_username as username,
+        chat_first_name as first_name, chat_last_name as last_name,
+        'business'::text as type, last_message_at as sort_at, 1 as source_priority
+      from chat_settings
+      where user_id = ${user.id} and enabled = true
+
+      union all
+
+      select
+        chat_id, chat_title as title, chat_username as username,
+        chat_first_name as first_name, chat_last_name as last_name,
+        chat_type as type, updated_at as sort_at, 2 as source_priority
+      from bot_chats
+      where owner_user_id = ${user.id} and enabled = true
+    ),
+    unique_chats as (
+      select distinct on (chat_id)
+        chat_id, title, username, first_name, last_name, type
+      from candidates
+      order by chat_id, source_priority, sort_at desc nulls last
+    )
+    select
+      x.chat_id::text as chat_id,
+      coalesce(
+        nullif(trim(x.title), ''),
+        nullif(trim(concat_ws(' ', x.first_name, x.last_name)), '')
+      ) as title,
+      x.username, x.type,
+      p.name, p.persona, p.topic, p.goal, p.personality, p.style, p.language, p.autonomy, p.enabled
+    from unique_chats x
+    left join chat_ai_profiles p on p.user_id = ${user.id} and p.chat_id = x.chat_id
+    order by title nulls last, x.chat_id
+  `;
+
+  // Older entries may not have display fields yet. Ask Telegram for chat metadata once
+  // where possible, then persist it; future incoming updates also refresh these fields.
+  for (const row of rows as any[]) {
+    if (row.title && row.username) continue;
+    try {
+      const info = await telegram<TgChat>("getChat", { chat_id: Number(row.chat_id) });
+      const firstName = info.first_name || null;
+      const lastName = info.last_name || null;
+      const displayName = info.title || [firstName, lastName].filter(Boolean).join(" ").trim() || null;
+      const username = info.username || null;
+      if (displayName || username || firstName || lastName) {
+        if (row.type === "business") {
+          await sql`
+            update chat_settings set
+              chat_title = coalesce(${displayName}, chat_title),
+              chat_username = coalesce(${username}, chat_username),
+              chat_first_name = coalesce(${firstName}, chat_first_name),
+              chat_last_name = coalesce(${lastName}, chat_last_name)
+            where user_id = ${user.id} and chat_id = ${row.chat_id}
+          `;
+        } else {
+          await sql`
+            update bot_chats set
+              chat_title = coalesce(${displayName}, chat_title),
+              chat_username = coalesce(${username}, chat_username),
+              chat_first_name = coalesce(${firstName}, chat_first_name),
+              chat_last_name = coalesce(${lastName}, chat_last_name)
+            where owner_user_id = ${user.id} and chat_id = ${row.chat_id}
+          `;
+        }
+        row.title = displayName || row.title;
+        row.username = username || row.username;
+      }
+    } catch (error) {
+      request.log.warn({ chatId: row.chat_id, error }, "Telegram did not return metadata for this chat");
+    }
+  }
+
+  return {
+    chats: (rows as any[]).map((row) => ({
+      chat_id: row.chat_id,
+      title: row.title || "Без имени в Telegram",
+      username: row.username || null,
+      type: row.type,
+      profile: row.name ? {
+        name: row.name, persona: row.persona, topic: row.topic, goal: row.goal,
+        personality: row.personality, style: row.style, language: row.language,
+        autonomy: row.autonomy, enabled: row.enabled
+      } : null
+    }))
+  };
 });
 app.put("/api/chats/:chatId/profile", async (request:any, reply) => {
  let user:any;try{user=await miniAppUser(request)}catch(e:any){return reply.code(401).send({error:e.message})}
