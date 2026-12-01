@@ -259,6 +259,18 @@ async function handleRegularMessage(message: TgMessage) {
 
   if (message.chat.type === "private") {
     ownerTelegramId = message.from.id;
+    const directOwner = await ensureUser(ownerTelegramId);
+    const privateTitle = (message.from.first_name || "Личный чат") + " · TG Assis";
+    await sql`
+      insert into bot_chats (owner_user_id, chat_id, chat_title, chat_type, enabled)
+      values (${directOwner.id}, ${message.chat.id}, ${privateTitle}, 'private', true)
+      on conflict (chat_id) do update set
+        owner_user_id = excluded.owner_user_id,
+        chat_title = excluded.chat_title,
+        chat_type = 'private',
+        enabled = true,
+        updated_at = now()
+    `;
   } else if (message.chat.type === "group" || message.chat.type === "supergroup") {
     const [bound] = await sql`
       select u.telegram_user_id, bc.owner_user_id
