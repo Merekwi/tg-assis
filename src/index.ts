@@ -532,6 +532,74 @@ app.put("/api/chats/:chatId/profile", async (request:any, reply) => {
 });
 
 
+app.get("/api/chats/:chatId/messages", async (request:any, reply) => {
+  let user:any;
+  try { user = await miniAppUser(request); } catch (error:any) { return reply.code(401).send({ error: error.message }); }
+  const chatId = String(request.params.chatId);
+  if (!/^-?\\d+$/.test(chatId)) return reply.code(400).send({ error: "Некорректный chat id" });
+  const [owned] = await sql`
+    select 1 from chat_settings where user_id = ${user.id} and chat_id = ${chatId}
+    union all
+    select 1 from bot_chats where owner_user_id = ${user.id} and chat_id = ${chatId}
+    limit 1
+  `;
+  if (!owned) return reply.code(404).send({ error: "Чат не найден" });
+  const rows = await sql`
+    select id::text as id, direction, body, created_at
+    from messages
+    where user_id = ${user.id} and chat_id = ${chatId}
+    order by id desc limit 60
+  `;
+  return { messages: rows.reverse() };
+});
+
+app.get("/api/approvals", async (request, reply) => {
+  let user:any;
+  try { user = await miniAppUser(request); } catch (error:any) { return reply.code(401).send({ error: error.message }); }
+  const rows = await sql`
+    select pa.id::text as id, pa.chat_id::text as chat_id, pa.proposed_text, pa.reason, pa.created_at,
+      coalesce(cs.chat_title, bc.chat_title, 'Чат ' || pa.chat_id::text) as chat_title
+    from pending_approvals pa
+    left join chat_settings cs on cs.user_id = pa.user_id and cs.chat_id = pa.chat_id
+    left join bot_chats bc on bc.owner_user_id = pa.user_id and bc.chat_id = pa.chat_id
+    where pa.user_id = ${user.id} and pa.status = 'pending'
+    order by pa.created_at desc
+    limit 100
+  `;
+  return { approvals: rows };
+});
+
+app.post("/api/approvals/:id/action", async (request:any, reply) => {
+  let user:any;
+  try { user = await miniAppUser(request); } catch (error:any) { return reply.code(401).send({ error: error.message }); }
+  const id = String(request.params.id);
+  const action = String(request.body?.action || "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return reply.code(400).send({ error: "Некорректный идентификатор ответа" });
+  if (action !== "approve" && action !== "reject") return reply.code(400).send({ error: "Неизвестное действие" });
+  const [pending] = await sql`
+    select * from pending_approvals
+    where id = ${id} and user_id = ${user.id} and status = 'pending'
+    limit 1
+  `;
+  if (!pending) return reply.code(404).send({ error: "Ответ уже обработан или не найден" });
+  if (action === "approve") {
+    const payload: Record<string, unknown> = { chat_id: pending.chat_id, text: pending.proposed_text };
+    if (pending.business_connection_id) payload.business_connection_id = pending.business_connection_id;
+    await telegram("sendMessage", payload);
+    await sql`
+      insert into messages (user_id, business_connection_id, chat_id, direction, body)
+      values (${user.id}, ${pending.business_connection_id}, ${pending.chat_id}, 'outgoing', ${pending.proposed_text})
+    `;
+  }
+  await sql`
+    update pending_approvals
+    set status = ${action === "approve" ? "approved" : "rejected"}, resolved_at = now()
+    where id = ${id} and user_id = ${user.id} and status = 'pending'
+  `;
+  return { ok: true, action };
+});
+
+
 app.post("/webhook/telegram", async (request, reply) => {
   if (!webhookSecret) return reply.code(503).send({ ok: false, error: "Webhook secret is not configured." });
   const token = request.headers["x-telegram-bot-api-secret-token"];
