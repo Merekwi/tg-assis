@@ -2,7 +2,7 @@
   "name": "tg-assis",
   "version": "0.1.0",
   "private": true,
-  "description": "Multi-user Telegram AI assistant with Business chat automation",
+  "description": "Multi-user Telegram AI assistant with standard no-Premium bot mode and optional Business integration",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
