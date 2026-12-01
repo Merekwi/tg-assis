@@ -26,6 +26,11 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: neon link --org-id org-divine-math-06749229 --project-id falling-rain-81241481 --branch main --no-env-pull
 
+      - name: Link Neon project
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: neon link --org-id org-divine-math-06749229 --project-id falling-rain-81241481 --branch main --no-env-pull
+
       - name: Check required secrets
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -59,6 +64,11 @@ jobs:
             --env "OPENROUTER_API_KEY=$OPENROUTER_API_KEY" \
             --env "MINI_APP_URL=$MINI_APP_URL" \
             --wait
+
+      - name: Check deployed API health
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors \
+            "https://br-divine-mud-bg4yk8bu-tgassis.compute.c-9.eu-central-1.aws.neon.tech/health"
 
       - name: Register Telegram webhook and Mini App menu
         env:
