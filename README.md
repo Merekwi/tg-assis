@@ -30,6 +30,8 @@ Before using it, set `window.TG_ASSIS_API_BASE` in `frontend/config.js` to the p
 
 After enabling Pages with **Settings → Pages → Build and deployment → Source: GitHub Actions**, the frontend is published at `https://merekwi.github.io/tg-assis/`. Set `MINI_APP_URL=https://merekwi.github.io/tg-assis/` in the backend environment; the bot's `/start` button uses this URL. You can also set the bot menu button URL to the same address in @BotFather. The static frontend does not replace the Node backend: the backend is still required for Telegram webhooks, `initData` verification, database access, and OpenRouter requests.
 
+The backend runs as a Neon Function on the `main` branch. To deploy it, add these GitHub Actions repository secrets at [Settings → Secrets and variables → Actions](https://github.com/Merekwi/tg-assis/settings/secrets/actions): `NEON_API_KEY`, `TELEGRAM_BOT_TOKEN`, and `OPENROUTER_API_KEY`. The deploy workflow generates a fresh `TELEGRAM_WEBHOOK_SECRET`, deploys the function, registers the Telegram webhook, and sets the bot's Mini App menu button. Neon injects `DATABASE_URL` automatically; do not add it to GitHub secrets.
+
 Each chat has an independent AI persona: display name, role/context, topic, goal, personality, writing style, language, autonomy, and enabled state. Apply database migration `003_chat_personas.sql` before using the Mini App.
 
 ## Current MVP
