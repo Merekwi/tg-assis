@@ -553,6 +553,45 @@ app.get("/api/chats/:chatId/messages", async (request:any, reply) => {
   return { messages: rows.reverse() };
 });
 
+app.post("/api/chats/:chatId/send", async (request:any, reply) => {
+  let user:any;
+  try { user = await miniAppUser(request); } catch (error:any) { return reply.code(401).send({ error: error.message }); }
+  const chatId = String(request.params.chatId);
+  if (!/^-?\\d+$/.test(chatId)) return reply.code(400).send({ error: "Некорректный chat id" });
+  const text = String(request.body?.text || "").trim();
+  if (!text) return reply.code(400).send({ error: "Напиши сообщение перед отправкой" });
+  if (text.length > 4000) return reply.code(400).send({ error: "Сообщение слишком длинное (максимум 4000 символов)" });
+
+  const [botChat] = await sql`
+    select 1 from bot_chats
+    where owner_user_id = ${user.id} and chat_id = ${chatId} and enabled = true
+    limit 1
+  `;
+  const [businessChat] = await sql`
+    select cs.business_connection_id, bc.rights, bc.is_enabled
+    from chat_settings cs
+    join business_connections bc on bc.id = cs.business_connection_id
+    where cs.user_id = ${user.id} and cs.chat_id = ${chatId}
+      and cs.enabled = true and bc.is_enabled = true
+    order by cs.last_message_at desc nulls last
+    limit 1
+  `;
+  if (!botChat && !businessChat) return reply.code(404).send({ error: "Чат не найден или подключение отключено" });
+  if (businessChat && !businessChat.rights?.can_reply) {
+    return reply.code(403).send({ error: "Telegram не выдал этому подключению право отвечать (can_reply)" });
+  }
+
+  const payload: Record<string, unknown> = { chat_id: chatId, text };
+  if (businessChat) payload.business_connection_id = businessChat.business_connection_id;
+  await telegram("sendMessage", payload);
+  await sql`
+    insert into messages (user_id, business_connection_id, chat_id, direction, body)
+    values (${user.id}, ${businessChat?.business_connection_id ?? null}, ${chatId}, 'outgoing', ${text})
+  `;
+  return { ok: true };
+});
+
+
 app.get("/api/approvals", async (request, reply) => {
   let user:any;
   try { user = await miniAppUser(request); } catch (error:any) { return reply.code(401).send({ error: error.message }); }
