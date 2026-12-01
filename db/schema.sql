@@ -55,7 +55,7 @@ create table if not exists chat_settings (
   chat_username text,
   chat_first_name text,
   chat_last_name text,
-  enabled boolean not null default true,
+  enabled boolean not null default false,
   approval_required boolean not null default false,
   last_message_at timestamptz,
   created_at timestamptz not null default now(),
