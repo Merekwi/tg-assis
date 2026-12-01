@@ -26,6 +26,11 @@ jobs:
           npm install
           npm install --global neon
 
+      - name: Link Neon project
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: neon link --org-id org-divine-math-06749229 --project-id falling-rain-81241481 --branch main --no-env-pull
+
       - name: Check required secrets
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
