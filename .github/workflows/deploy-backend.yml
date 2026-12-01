@@ -2,11 +2,6 @@ name: Deploy TG Assis API
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "package.json"
 
 permissions:
   contents: read
