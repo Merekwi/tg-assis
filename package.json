@@ -5,9 +5,9 @@
   "description": "Multi-user Telegram AI assistant with standard no-Premium bot mode and optional Business integration",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch src/dev-server.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
+    "start": "node dist/dev-server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
