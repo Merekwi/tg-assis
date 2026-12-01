@@ -24,7 +24,11 @@ Business connections are an additional integration for users who want the bot to
 
 ## Telegram Mini App
 
-Open `/app` from the Telegram bot's menu button. Configure the Mini App URL with @BotFather using `/setmenubutton` (or the menu button settings) and set it to `https://YOUR_HOST/app`. The Mini App verifies Telegram's signed `initData` on the server and only lists chats already connected to the user's account.
+The static Mini App frontend is in `frontend/` and is deployed with GitHub Actions to GitHub Pages. Expected URL: `https://merekwi.github.io/tg-assis/`.
+
+Before using it, set `window.TG_ASSIS_API_BASE` in `frontend/config.js` to the public HTTPS URL of the backend (no trailing slash). The backend must allow CORS from `https://merekwi.github.io`. The Mini App verifies Telegram's signed `initData` on the server and only lists chats already connected to the user's account.
+
+After enabling Pages with **Settings → Pages → Build and deployment → Source: GitHub Actions**, wait for the workflow to finish. Then set the Telegram bot menu button URL to `https://merekwi.github.io/tg-assis/` using @BotFather. The static frontend does not replace the Node backend: the backend is still required for Telegram webhooks, `initData` verification, database access, and OpenRouter requests.
 
 Each chat has an independent AI persona: display name, role/context, topic, goal, personality, writing style, language, autonomy, and enabled state. Apply database migration `003_chat_personas.sql` before using the Mini App.
 
