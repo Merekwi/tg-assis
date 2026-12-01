@@ -27,6 +27,7 @@ const miniAppUrl = process.env.MINI_APP_URL || "https://merekwi.github.io/tg-ass
 const functionHostSuffix = process.env.NEON_FUNCTION_HOST_SUFFIX || "";
 const functionBranchId = process.env.NEON_BRANCH_ID || "";
 const functionBaseUrl = process.env.PUBLIC_BASE_URL || (functionBranchId && functionHostSuffix ? "https://" + functionBranchId + "-tgassis" + functionHostSuffix : "");
+const isNeonFunction = Boolean(functionBranchId && functionHostSuffix);
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("Neon did not inject DATABASE_URL for this function.");
 const sql = postgres(databaseUrl, { max: 5, idle_timeout: 20, connect_timeout: 10 });
@@ -458,23 +459,23 @@ app.get("/health", async (_request, reply) => {
   const missing: string[] = [];
   if (!botToken) missing.push("TELEGRAM_BOT_TOKEN");
   if (!openRouterKey) missing.push("OPENROUTER_API_KEY");
-  if (!functionBaseUrl) missing.push("NEON_FUNCTION_HOST_SUFFIX / NEON_BRANCH_ID");
+  if (isNeonFunction && !functionBaseUrl) missing.push("Neon function URL configuration");
   try {
     await sql`select 1 as ok`;
   } catch (error) {
     app.log.error({ error }, "Database health check failed");
     missing.push("DATABASE_URL connection");
   }
-  if (telegramSetupError) missing.push("Telegram webhook or menu setup");
+  if (isNeonFunction && telegramSetupError) missing.push("Telegram webhook or menu setup");
   if (missing.length) {
     return reply.code(503).send({
       ok: false,
       service: "tg-assis",
-      runtime: "neon-functions",
+      runtime: isNeonFunction ? "neon-functions" : "local",
       missing
     });
   }
-  return { ok: true, service: "tg-assis", runtime: "neon-functions", telegram: "configured", database: "connected" };
+  return { ok: true, service: "tg-assis", runtime: isNeonFunction ? "neon-functions" : "local", telegram: isNeonFunction ? "configured" : "not initialized locally", database: "connected" };
 });
 
 app.get("/app", async (_request, reply) => reply.redirect(miniAppUrl));
@@ -589,3 +590,12 @@ export default {
     return new Response(result.body || null, { status: result.statusCode, headers });
   }
 };
+
+
+// A plain local Node process still serves Fastify over HTTP.
+// Neon supplies NEON_BRANCH_ID and NEON_FUNCTION_HOST_SUFFIX, so hosted
+// Functions use the exported fetch handler above and never open a TCP port.
+if (!isNeonFunction) {
+  const port = Number(process.env.PORT || 3000);
+  await app.listen({ port, host: "0.0.0.0" });
+}
