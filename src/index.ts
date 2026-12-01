@@ -305,8 +305,11 @@ async function handleOwnerCommand(message: TgMessage) {
   }
   if (text === "/start" || text === "/help") {
     const user = await ensureUser(fromId);
-    await notifyOwner(fromId,
-      "TG Assis готов к настройке.\n\nНапишите сообщение, чтобы поговорить со своим AI-ассистентом.\nДобавьте бота в группу и отправьте /bind, чтобы подключить её.\n/status — состояние\n/pause — выключить ассистента\n/resume — включить ассистента.");
+    await telegram("sendMessage", {
+      chat_id: fromId,
+      text: "TG Assis готов. Открой панель управления, чтобы подключить чаты и настроить отдельного ИИ-персонажа для каждого из них.\\n\\nДля групп добавь бота и отправь /bind.\\n/status — состояние\\n/pause — выключить\\n/resume — включить.",
+      ...(process.env.PUBLIC_BASE_URL ? { reply_markup: { inline_keyboard: [[{ text: "Открыть TG Assis", web_app: { url: `${process.env.PUBLIC_BASE_URL.replace(/\/$/, "")}/app` } }]] } } : {})
+    });
     return;
   }
   const [user] = await sql`select id from app_users where telegram_user_id = ${fromId}`;
