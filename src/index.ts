@@ -208,7 +208,7 @@ async function refreshChatMemory(userId: string, chatId: number): Promise<void> 
     if (batch.length < 12) return;
     const transcript = batch.map((m: any) =>
       (m.direction === 'incoming' ? 'Собеседник: ' : 'Ассистент: ') + String(m.body).slice(0, 1600)
-    ).join('\\n');
+    ).join(String.fromCharCode(10));
     const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
