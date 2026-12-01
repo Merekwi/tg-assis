@@ -231,7 +231,7 @@
         <div class="error-banner" id="errorBanner"></div>
         <div class="connection-banner">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/><circle cx="12" cy="12" r="6.5"/></svg>
-          <div><strong>Приватность под контролем</strong><span>Бот работает только в чатах, к которым ты сам дал доступ. Для групп добавь его и отправь /bind.</span></div>
+          <div><strong>Приватность под контролем</strong><span>Бот работает только в чатах, к которым ты сам дал доступ. Для групп добавь его администратором и отправь /bind.</span></div>
         </div>
       </section>
 
@@ -303,7 +303,7 @@
         <p style="max-width:520px;color:var(--muted);font-size:12px;line-height:1.65">TG Assis не получает доступ ко всем твоим перепискам автоматически. Подключение выполняется отдельно для каждого нужного чата.</p>
         <div class="setup-list">
           <div class="setup-step"><span>01</span><div><strong>Личный чат через Telegram Business</strong><p>В Telegram открой настройки Business и подключи TG Assis как бизнес-бота. Выдай ему права на обработку сообщений только в нужных диалогах.</p></div></div>
-          <div class="setup-step"><span>02</span><div><strong>Групповой чат</strong><p>Добавь бота в группу и отправь команду <code>/bind</code>. После первого сообщения группа появится в списке.</p></div></div>
+          <div class="setup-step"><span>02</span><div><strong>Групповой чат</strong><p>Добавь бота администратором группы и отправь команду <code>/bind</code>. После первого сообщения группа появится в списке.</p></div></div>
           <div class="setup-step"><span>03</span><div><strong>Настрой своего персонажа</strong><p>Вернись на главную, выбери подключённый чат и задай имя, роль, контекст, стиль и режим самостоятельности.</p></div></div>
         </div>
         <div class="connection-banner" style="margin-top:17px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4m0 4h.01M10 3.8 2.9 18.1A1.7 1.7 0 0 0 4.4 20.5h15.2a1.7 1.7 0 0 0 1.5-2.4L13.5 3.8a1.7 1.7 0 0 0-3 0Z" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>Важно</strong><span>Обычный Telegram-бот не может читать чужие личные переписки, в которых он не участвует. Premium для настройки персонажей не требуется.</span></div></div>
@@ -372,7 +372,7 @@
         const empty = document.createElement('div');
         empty.className = 'empty-state';
         const title = chats.length ? 'Ничего не найдено' : 'Пока нет подключённых чатов';
-        const body = chats.length ? 'Измени поисковый запрос или фильтр.' : 'Подключи бота к личному чату через Telegram Business или добавь его в группу и отправь /bind.';
+        const body = chats.length ? 'Измени поисковый запрос или фильтр.' : 'Подключи бота к личному чату через Telegram Business или добавь его администратором группы и отправь /bind.';
         empty.innerHTML = '<div class="empty-icon">+</div><h3>' + title + '</h3><p>' + body + '</p>';
         root.appendChild(empty);
         return;
