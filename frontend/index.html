@@ -201,6 +201,10 @@
     .approval-actions button{flex:1}
     .danger-btn{border:1px solid rgba(250,133,142,.25);border-radius:11px;background:rgba(250,133,142,.08);color:#ffc2c7;padding:10px 12px;font-size:11px;font-weight:800}
     .subtle-info{margin:13px 0;padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:rgba(18,23,36,.55);color:var(--muted);font-size:10px;line-height:1.55}
+    .message-composer{margin-top:15px;padding:13px;border:1px solid var(--line);border-radius:16px;background:rgba(18,23,36,.82)}
+    .message-composer textarea{display:block;min-height:76px;margin-bottom:9px}
+    .composer-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .composer-bottom small{font-size:9px;color:var(--muted);line-height:1.4}
     @media(max-width:680px){.control-grid{grid-template-columns:1fr 1fr}.control-tile{min-height:84px;padding:12px}.tile-number{font-size:21px}.message-row{max-width:94%}}
     @media(max-width:360px){.control-grid{grid-template-columns:1fr}}
     @media(max-width:360px){
@@ -362,6 +366,13 @@
         </div>
         <div class="subtle-info">Здесь отображаются сообщения, которые обработал TG Assis после подключения. Само приложение не читает историю Telegram до момента подключения.</div>
         <div class="message-list" id="conversationMessages"><div class="message-empty">Загружаем историю…</div></div>
+        <form class="message-composer" id="messageComposer">
+          <textarea class="control" id="messageDraft" maxlength="4000" placeholder="Написать сообщение в этот Telegram-чат…" required></textarea>
+          <div class="composer-bottom">
+            <small>Отправка через подключение этого чата. Максимум 4000 символов.</small>
+            <button class="primary-btn" id="sendMessageButton" type="submit">Отправить ↗</button>
+          </div>
+        </form>
       </section>
 
       <section class="view" id="approvalView">
@@ -649,6 +660,28 @@
         $('conversationMessages').appendChild(message);
       }
     }
+    async function sendManualMessage(event) {
+      event.preventDefault();
+      if (!currentChat) return;
+      const button = $('sendMessageButton');
+      const text = $('messageDraft').value.trim();
+      if (!text) return;
+      button.disabled = true;
+      button.textContent = 'Отправляем…';
+      try {
+        await api('/api/chats/' + encodeURIComponent(currentChat.chat_id) + '/send', {
+          method:'POST', body:JSON.stringify({text})
+        });
+        $('messageDraft').value = '';
+        showToast('Сообщение отправлено в Telegram');
+        await openConversation();
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Отправить ↗';
+      }
+    }
     async function loadApprovalsPage() {
       $('approvalList').innerHTML = '<div class="approval-empty">Загружаем очередь…</div>';
       setView('approvalView');
@@ -729,6 +762,7 @@
     $('approvalsShortcut').addEventListener('click', loadApprovalsPage);
     $('viewApprovalsButton').addEventListener('click', loadApprovalsPage);
     $('viewConversationButton').addEventListener('click', openConversation);
+    $('messageComposer').addEventListener('submit', sendManualMessage);
     $('inboxBack').addEventListener('click', () => setView('editorView'));
     $('refreshConversation').addEventListener('click', openConversation);
     $('approvalBack').addEventListener('click', () => setView('homeView'));
