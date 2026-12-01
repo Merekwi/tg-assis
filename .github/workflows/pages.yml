@@ -1,6 +1,6 @@
 name: Deploy TG Assis Mini App to GitHub Pages
 
-# Publish the Mini App including its live AI connection test and setup guidance.
+# Publish the Mini App from the frontend folder; each fresh workflow run uploads one Pages artifact.
 
 on:
   push:
