@@ -8,8 +8,9 @@ type TgMessage = {
   message_id: number; date: number; chat: TgChat; from?: TgUser;
   text?: string; caption?: string; business_connection_id?: string;
 };
+type BusinessBotRights = { can_reply?: boolean; can_read_messages?: boolean; can_delete_sent_messages?: boolean; can_delete_all_messages?: boolean };
 type BusinessConnection = {
-  id: string; user: TgUser; user_chat_id?: number; is_enabled: boolean;
+  id: string; user: TgUser; user_chat_id?: number; is_enabled: boolean; rights?: BusinessBotRights;
 };
 type Update = {
   update_id: number;
@@ -28,6 +29,7 @@ const functionHostSuffix = process.env.NEON_FUNCTION_HOST_SUFFIX || "";
 const functionBranchId = process.env.NEON_BRANCH_ID || "";
 const functionBaseUrl = process.env.PUBLIC_BASE_URL || (functionBranchId && functionHostSuffix ? "https://" + functionBranchId + "-tgassis" + functionHostSuffix : "");
 const isNeonFunction = Boolean(functionBranchId && functionHostSuffix);
+let telegramBusinessSupported: boolean | null = null;
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("Neon did not inject DATABASE_URL for this function.");
 const sql = postgres(databaseUrl, { max: 5, idle_timeout: 20, connect_timeout: 10 });
@@ -73,11 +75,12 @@ async function ensureUser(telegramUserId: number) {
 async function handleBusinessConnection(connection: BusinessConnection) {
   const user = await ensureUser(connection.user.id);
   await sql`
-    insert into business_connections (id, user_id, is_enabled, user_chat_id)
-    values (${connection.id}, ${user.id}, ${connection.is_enabled}, ${connection.user_chat_id ?? null})
+    insert into business_connections (id, user_id, is_enabled, user_chat_id, rights)
+    values (${connection.id}, ${user.id}, ${connection.is_enabled}, ${connection.user_chat_id ?? null}, ${JSON.stringify(connection.rights ?? {})}::jsonb)
     on conflict (id) do update set
       is_enabled = excluded.is_enabled,
       user_chat_id = excluded.user_chat_id,
+      rights = excluded.rights,
       updated_at = now()
   `;
 }
@@ -256,6 +259,12 @@ async function handleBusinessMessage(message: TgMessage) {
     where bc.id = ${connectionId} and bc.is_enabled = true
   `;
   if (!connection) return;
+
+  // Respect the exact reply permission granted by the account owner.
+  if (!connection.rights?.can_reply) {
+    await notifyOwner(Number(connection.telegram_user_id), "Для этого Business-подключения не выдано право отвечать на сообщения (can_reply). Открой Telegram → Настройки → Telegram Business → Чат-боты и разреши ответы.");
+    return;
+  }
 
   // Ignore messages authored by the connected account owner.
   if (message.from.id === Number(connection.telegram_user_id)) return;
@@ -494,7 +503,7 @@ app.get("/health", async (_request, reply) => {
       missing
     });
   }
-  return { ok: true, service: "tg-assis", runtime: isNeonFunction ? "neon-functions" : "local", telegram: isNeonFunction ? "configured" : "not initialized locally", database: "connected" };
+  return { ok: true, service: "tg-assis", runtime: isNeonFunction ? "neon-functions" : "local", telegram: isNeonFunction ? "configured" : "not initialized locally", database: "connected", secretary_mode: telegramBusinessSupported === null ? "not_checked" : telegramBusinessSupported ? "enabled" : "disabled", secretary_mode_hint: telegramBusinessSupported === false ? "Enable Secretary Mode in @BotFather → /mybots → select bot → Bot Settings → Secretary Mode." : null };
 });
 
 app.get("/app", async (_request, reply) => reply.redirect(miniAppUrl));
@@ -563,6 +572,9 @@ async function configureTelegram(): Promise<void> {
     app.log.warn('Telegram setup skipped: required runtime configuration is missing.');
     return;
   }
+  const botInfo = await telegram<{ can_connect_to_business?: boolean }>("getMe", {});
+  telegramBusinessSupported = botInfo.can_connect_to_business === true;
+  if (!telegramBusinessSupported) app.log.warn("Secretary Mode is disabled for this bot. Enable it in @BotFather → /mybots → Bot Settings → Secretary Mode.");
   const webhookUrl = functionBaseUrl.endsWith("/") ? functionBaseUrl.slice(0, -1) + "/webhook/telegram" : functionBaseUrl + "/webhook/telegram";
   await telegram('setWebhook', {
     url: webhookUrl,
