@@ -13,8 +13,19 @@ Telegram AI assistant with a **standard Telegram Bot mode that does not require 
 
 The standard Bot API does **not** let a bot read a user's unrelated private conversations or send messages as that user. It can only act in chats where the bot itself is present.
 
-### 2. Optional Telegram Business mode
-Business connections are an additional integration for users who want the bot to handle eligible chats on their behalf. This depends on Telegram's Business features, account eligibility, and the permissions granted by the account owner. It is not required for standard bot mode.
+### 2. Optional Telegram Business / Secretary Mode
+
+For the bot to appear in the Telegram Business / Secretary Mode selector, the bot owner must enable this feature in @BotFather:
+
+1. Open @BotFather and send `/mybots`.
+2. Select the exact bot whose token is configured for TG Assis.
+3. Open **Bot Settings → Secretary Mode → Turn on**.
+4. In Telegram, open **Settings → Telegram Business → Chatbots** (the label can vary by client) and connect that same bot.
+5. Grant access to the chats you want it to manage and enable permission to reply (`can_reply`).
+
+The Telegram error **“This bot doesn't support Secretary Mode yet”** means step 3 has not been enabled for that bot. The backend cannot switch this BotFather capability on. After enabling it, the backend checks `getMe.can_connect_to_business` and exposes the state at `/health`. It also stores the granted Business rights and will not attempt to reply without `can_reply`.
+
+Business / Secretary Mode is optional: standard bot mode in the bot's own private chat and in groups works independently of it.
 
 ## Stack
 - Node.js 22 + TypeScript + Fastify
