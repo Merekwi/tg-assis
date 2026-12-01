@@ -260,7 +260,7 @@ async function handleOwnerCommand(message: TgMessage) {
   const text = message.text || "";
   const fromId = message.from?.id;
   if (!fromId || !text.startsWith("/")) return;
-  if (text === "/bind" && (message.chat.type === "group" || message.chat.type === "supergroup")) {
+  if (/^\/bind(?:@\w+)?$/i.test(text) && (message.chat.type === "group" || message.chat.type === "supergroup")) {
     const owner = await ensureUser(fromId);
     await sql`
       insert into bot_chats (owner_user_id, chat_id, chat_title, enabled)
@@ -271,7 +271,7 @@ async function handleOwnerCommand(message: TgMessage) {
         enabled = true,
         updated_at = now()
     `;
-    await notifyOwner(fromId, "Эта группа подключена к вашему ассистенту. Он будет отвечать на новые сообщения в группе.");
+    await telegram("sendMessage", { chat_id: message.chat.id, text: "Эта группа подключена к вашему AI-ассистенту. Он будет отвечать на новые текстовые сообщения." });
     return;
   }
   if (text === "/start" || text === "/help") {
