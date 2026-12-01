@@ -76,7 +76,7 @@ async function handleBusinessConnection(connection: BusinessConnection) {
   const user = await ensureUser(connection.user.id);
   await sql`
     insert into business_connections (id, user_id, is_enabled, user_chat_id, rights)
-    values (${connection.id}, ${user.id}, ${connection.is_enabled}, ${connection.user_chat_id ?? null}, ${JSON.stringify(connection.rights ?? {})}::jsonb)
+    values (${connection.id}, ${user.id}, ${connection.is_enabled}, ${connection.user_chat_id ?? null}, ${connection.rights ?? {}}::jsonb)
     on conflict (id) do update set
       is_enabled = excluded.is_enabled,
       user_chat_id = excluded.user_chat_id,
@@ -272,6 +272,18 @@ async function generateReplyWithNotification(
   }
 }
 
+function normalizeBusinessRights(value: unknown): BusinessBotRights {
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" ? parsed as BusinessBotRights : {};
+    } catch {
+      return {};
+    }
+  }
+  return value && typeof value === "object" ? value as BusinessBotRights : {};
+}
+
 async function handleBusinessMessage(message: TgMessage) {
   const connectionId = message.business_connection_id;
   const incoming = message.text || message.caption;
@@ -285,7 +297,7 @@ async function handleBusinessMessage(message: TgMessage) {
   if (!connection) return;
 
   // Respect the exact reply permission granted by the account owner.
-  if (!connection.rights?.can_reply) {
+  if (!normalizeBusinessRights(connection.rights).can_reply) {
     await notifyOwner(Number(connection.telegram_user_id), "Для этого Business-подключения не выдано право отвечать на сообщения (can_reply). Открой Telegram → Настройки → Telegram Business → Чат-боты и разреши ответы.");
     return;
   }
@@ -611,7 +623,7 @@ app.get("/api/chats/:chatId/messages", async (request:any, reply) => {
   let user:any;
   try { user = await miniAppUser(request); } catch (error:any) { return reply.code(401).send({ error: error.message }); }
   const chatId = String(request.params.chatId);
-  if (!/^-?\\d+$/.test(chatId)) return reply.code(400).send({ error: "Некорректный chat id" });
+  if (!/^-?\d+$/.test(chatId)) return reply.code(400).send({ error: "Некорректный chat id" });
   const [owned] = await sql`
     select 1 from chat_settings where user_id = ${user.id} and chat_id = ${chatId}
     union all
@@ -632,7 +644,7 @@ app.post("/api/chats/:chatId/send", async (request:any, reply) => {
   let user:any;
   try { user = await miniAppUser(request); } catch (error:any) { return reply.code(401).send({ error: error.message }); }
   const chatId = String(request.params.chatId);
-  if (!/^-?\\d+$/.test(chatId)) return reply.code(400).send({ error: "Некорректный chat id" });
+  if (!/^-?\d+$/.test(chatId)) return reply.code(400).send({ error: "Некорректный chat id" });
   const text = String(request.body?.text || "").trim();
   if (!text) return reply.code(400).send({ error: "Напиши сообщение перед отправкой" });
   if (text.length > 4000) return reply.code(400).send({ error: "Сообщение слишком длинное (максимум 4000 символов)" });
@@ -652,7 +664,7 @@ app.post("/api/chats/:chatId/send", async (request:any, reply) => {
     limit 1
   `;
   if (!botChat && !businessChat) return reply.code(404).send({ error: "Чат не найден или подключение отключено" });
-  if (businessChat && !businessChat.rights?.can_reply) {
+  if (businessChat && !normalizeBusinessRights(businessChat.rights).can_reply) {
     return reply.code(403).send({ error: "Telegram не выдал этому подключению право отвечать (can_reply)" });
   }
 
