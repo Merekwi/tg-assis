@@ -224,6 +224,7 @@ async function handleBusinessMessage(message: TgMessage) {
 
   const profile = await getChatProfile(connection.user_id, message.chat.id);
   if (!profile.enabled) return;
+  await refreshChatMemory(connection.user_id, message.chat.id);
 
   const reply = await generateReply(connection.user_id, message.chat.id, incoming, profile);
   const reason = chat.approval_required ? "Для этого чата включено подтверждение" : needsApproval(incoming, profile);
@@ -292,6 +293,7 @@ async function handleRegularMessage(message: TgMessage) {
     insert into messages (user_id, chat_id, telegram_message_id, direction, body)
     values (${owner.id}, ${destinationChatId}, ${message.message_id}, 'incoming', ${incoming})
   `;
+  await refreshChatMemory(owner.id, destinationChatId);
 
   const reply = await generateReply(owner.id, destinationChatId, incoming, profile);
   const reason = needsApproval(incoming, profile);
@@ -324,11 +326,12 @@ async function handleOwnerCommand(message: TgMessage) {
   if (/^\/bind(?:@\w+)?$/i.test(text) && (message.chat.type === "group" || message.chat.type === "supergroup")) {
     const owner = await ensureUser(fromId);
     await sql`
-      insert into bot_chats (owner_user_id, chat_id, chat_title, enabled)
-      values (${owner.id}, ${message.chat.id}, ${message.chat.title ?? null}, true)
+      insert into bot_chats (owner_user_id, chat_id, chat_title, chat_type, enabled)
+      values (${owner.id}, ${message.chat.id}, ${message.chat.title ?? null}, 'group', true)
       on conflict (chat_id) do update set
         owner_user_id = excluded.owner_user_id,
         chat_title = excluded.chat_title,
+        chat_type = 'group',
         enabled = true,
         updated_at = now()
     `;
@@ -431,7 +434,7 @@ app.get("/api/chats", async (request, reply) => {
  from (
   select chat_id,coalesce(chat_title,'Telegram Business чат') title,'business'::text type from chat_settings where user_id=${user.id}
   union
-  select chat_id,coalesce(chat_title,'Telegram группа') title,'group'::text type from bot_chats where owner_user_id=${user.id} and enabled=true
+  select chat_id,coalesce(chat_title,case when chat_type='private' then 'Личный диалог с TG Assis' else 'Telegram группа' end) title,chat_type::text type from bot_chats where owner_user_id=${user.id} and enabled=true
  ) x left join chat_ai_profiles p on p.user_id=${user.id} and p.chat_id=x.chat_id order by x.title`;
  return {chats:rows.map((r:any)=>({chat_id:r.chat_id,title:r.title,type:r.type,profile:r.name?{name:r.name,persona:r.persona,topic:r.topic,goal:r.goal,personality:r.personality,style:r.style,language:r.language,autonomy:r.autonomy,enabled:r.enabled}:null}))};
 });
