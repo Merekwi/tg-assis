@@ -411,7 +411,7 @@
         <h1 style="font:800 29px/1.15 system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:-1px;margin:14px 0 8px">Сначала подключи чат.<br><span style="color:#b8afff">Остальное настроим здесь.</span></h1>
         <p style="max-width:520px;color:var(--muted);font-size:12px;line-height:1.65">TG Assis не получает доступ ко всем твоим перепискам автоматически. Подключение выполняется отдельно для каждого нужного чата.</p>
         <div class="setup-list">
-          <div class="setup-step"><span>01</span><div><strong>Выбери чаты для секретаря</strong><p>Открой Telegram → Настройки → Чат-боты / Секретарь → TG Assis. В доступе к чатам отметь существующие и/или новые диалоги, которыми бот должен управлять. Само подключение аккаунта ещё не даёт доступ ко всем чатам.</p></div></div>
+          <div class="setup-step"><span>01</span><div><strong>Выбери чаты для секретаря</strong><p>Открой Telegram → Настройки → Чат-боты / Секретарь → TG Assis. В доступе к чатам отметь существующие и/или новые диалоги, которыми бот должен управлять. Подключение бота само по себе ещё не даёт ему доступ ко всем чатам.</p></div></div>
           <div class="setup-step"><span>02</span><div><strong>Проверь работу на входящем сообщении</strong><p>Попроси другого человека написать тебе в один из разрешённых диалогов. TG Assis обрабатывает входящие сообщения, отправленные собеседником. После первого такого сообщения чат появится в кабинете.</p></div></div>
           <div class="setup-step"><span>03</span><div><strong>Групповой чат</strong><p>Добавь бота администратором группы и отправь команду <code>/bind</code>. После первого сообщения группа появится в списке.</p></div></div>
           <div class="setup-step"><span>04</span><div><strong>Настрой своего персонажа</strong><p>Вернись на главную, выбери подключённый чат и задай имя, роль, контекст, стиль и режим самостоятельности.</p></div></div>
@@ -422,7 +422,7 @@
   </div>
   <div class="toast" id="toast"></div>
 
-  <script src="./config.js?v=3"></script>
+  <script>window.TG_ASSIS_API_BASE = 'https://br-divine-mud-bg4yk8bu-tgassis.compute.c-9.eu-central-1.aws.neon.tech';</script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     const tg = window.Telegram && window.Telegram.WebApp;
@@ -592,14 +592,14 @@
         if (active.length) {
           const canReply = active.some(c => c.can_reply);
           const chatTotal = active.reduce((sum,c) => sum + Number(c.chats || 0), 0);
-          lines.push('Business: подключён; право ответа: ' + (canReply ? 'выдано' : 'не выдано') + '; чатов с входящими сообщениями: ' + chatTotal);
+          lines.push('Секретарь: подключён; право ответа: ' + (canReply ? 'выдано' : 'не выдано') + '; чатов с входящими сообщениями: ' + chatTotal);
         } else {
-          lines.push('Business: нет активного подключения');
+          lines.push('Секретарь: нет активного подключения');
         }
 
         const a = d.activity || {};
         lines.push('За 24 часа: входящих сообщений ' + Number(a.incoming_messages_24h || 0) + ', ответов ' + Number(a.outgoing_messages_24h || 0));
-        lines.push('Чаты обычного бота: ' + Number(a.bot_chats || 0) + '; Business-чаты: ' + Number(a.business_chats || 0));
+        lines.push('Чаты обычного бота: ' + Number(a.bot_chats || 0) + '; чаты секретаря: ' + Number(a.business_chats || 0));
 
         try {
           const test = await api('/api/ai/test', {method:'POST',body:JSON.stringify({})});
@@ -610,7 +610,7 @@
         }
 
         if (Number(a.incoming_messages_24h || 0) === 0) {
-          lines.push('Важно: за последние 24 часа сервер не обработал входящих сообщений. В Business-режиме AI отвечает на сообщения собеседников, а не на ваши собственные отправленные сообщения. Проверь список разрешённых чатов в Telegram → Настройки → Telegram Business → Чат-боты и проверь сообщение от другого аккаунта.');
+          lines.push('Важно: за последние 24 часа сервер не обработал входящих сообщений. Секретарь отвечает на сообщения собеседников, а не на ваши собственные отправленные сообщения. Проверь разрешённые чаты в настройках подключённого бота и тестируй сообщением от другого аккаунта.');
         }
         output.textContent = lines.join('\n');
       } catch (error) {
@@ -705,7 +705,7 @@
     async function openConversation(silent = false) {
       if (!currentChat) return;
       $('inboxTitle').textContent = currentChat.title || 'Переписка';
-      $('inboxMeta').textContent = currentChat.type === 'business' ? 'Telegram Business · история обновляется автоматически' : currentChat.type === 'group' ? 'Групповой чат · история обновляется автоматически' : 'Личный диалог · история обновляется автоматически';
+      $('inboxMeta').textContent = currentChat.type === 'business' ? 'Чат секретаря · история обновляется автоматически' : currentChat.type === 'group' ? 'Групповой чат · история обновляется автоматически' : 'Личный диалог · история обновляется автоматически';
       if (!silent) {
         setView('inboxView');
         $('conversationMessages').innerHTML = '<div class="message-empty">Загружаем историю…</div>';
