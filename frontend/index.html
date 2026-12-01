@@ -90,6 +90,12 @@
     .connection-banner span{display:block;font-size:10px;line-height:1.55;color:#929eaa}
     .error-banner{display:none;margin:14px 0 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(250,133,142,.25);background:rgba(250,133,142,.07);color:#ffc2c7;font-size:11px;line-height:1.5}
     .error-banner.show{display:block}
+    .system-check{margin:0 0 18px}
+    .system-check-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
+    .system-check-head h2{font:800 13px Manrope,sans-serif;margin:0 0 5px}
+    .system-check-head p{font-size:10px;line-height:1.5;color:var(--muted);margin:0}
+    .system-check-result{margin-top:13px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:rgba(10,14,22,.45);color:#c3cde0;font-size:10px;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere}
+    @media(max-width:520px){.system-check-head{align-items:flex-start;flex-direction:column}.system-check-head button{width:100%}}
     /* editor */
     .editor-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px}
     .back-btn{display:inline-flex;align-items:center;gap:8px;padding:8px 0;border:0;background:none;color:#c4bbff;font-size:12px;font-weight:700}
@@ -252,6 +258,17 @@
           <div class="stat"><div class="stat-label">AI активен</div><div class="stat-value" id="activeCount">—</div></div>
           <div class="stat"><div class="stat-label">Персонажи</div><div class="stat-value" id="personaCount">—</div></div>
         </div>
+
+        <section class="panel system-check">
+          <div class="system-check-head">
+            <div>
+              <h2>Проверка работы ассистента</h2>
+              <p>Проверим AI-модель, Telegram webhook и входящие сообщения. Тест не отправляет сообщения контактам.</p>
+            </div>
+            <button class="ghost-btn" id="runSystemCheckButton" type="button">Проверить сейчас</button>
+          </div>
+          <div class="system-check-result" id="systemCheckResult">Нажми «Проверить сейчас», чтобы увидеть, на каком этапе останавливается обработка сообщений.</div>
+        </section>
 
         <div class="control-grid">
           <button class="control-tile" id="approvalsShortcut" type="button">
@@ -543,6 +560,61 @@
         showError(error.message);
       }
     }
+    async function runSystemCheck() {
+      const button = $('runSystemCheckButton');
+      const output = $('systemCheckResult');
+      button.disabled = true;
+      button.textContent = 'Проверяем…';
+      output.textContent = 'Проверяем сервер и Telegram…';
+      const lines = [];
+      try {
+        const d = await api('/api/diagnostics');
+        lines.push('Сервер: доступен');
+        lines.push('Telegram webhook: ' + (d.webhook && d.webhook.configured ? 'подключён' : 'не настроен'));
+        if (d.webhook && d.webhook.pending_update_count > 0) {
+          lines.push('Telegram: ожидают обработки обновления (' + d.webhook.pending_update_count + ')');
+        }
+        if (d.webhook && d.webhook.last_error_message) {
+          lines.push('Последняя ошибка Telegram: ' + d.webhook.last_error_message);
+        }
+        if (d.webhook && d.webhook.error) {
+          lines.push('Проверка Telegram: ' + d.webhook.error);
+        }
+
+        const connections = Array.isArray(d.business_connections) ? d.business_connections : [];
+        const active = connections.filter(c => c.is_enabled);
+        if (active.length) {
+          const canReply = active.some(c => c.can_reply);
+          const chatTotal = active.reduce((sum,c) => sum + Number(c.chats || 0), 0);
+          lines.push('Business: подключён; право ответа: ' + (canReply ? 'выдано' : 'не выдано') + '; чатов с входящими сообщениями: ' + chatTotal);
+        } else {
+          lines.push('Business: нет активного подключения');
+        }
+
+        const a = d.activity || {};
+        lines.push('За 24 часа: входящих сообщений ' + Number(a.incoming_messages_24h || 0) + ', ответов ' + Number(a.outgoing_messages_24h || 0));
+        lines.push('Чаты обычного бота: ' + Number(a.bot_chats || 0) + '; Business-чаты: ' + Number(a.business_chats || 0));
+
+        try {
+          const test = await api('/api/ai/test', {method:'POST',body:JSON.stringify({})});
+          lines.push('AI-модель: РАБОТАЕТ (' + test.model + ')');
+          if (test.answer) lines.push('Пробный ответ: ' + test.answer);
+        } catch (error) {
+          lines.push('AI-модель: ОШИБКА — ' + error.message);
+        }
+
+        if (Number(a.incoming_messages_24h || 0) === 0) {
+          lines.push('Важно: за последние 24 часа сервер не обработал входящих сообщений. В Business-режиме AI отвечает на сообщения собеседников, а не на ваши собственные отправленные сообщения. Проверь список разрешённых чатов в Telegram → Настройки → Telegram Business → Чат-боты и проверь сообщение от другого аккаунта.');
+        }
+        output.textContent = lines.join('\n');
+      } catch (error) {
+        output.textContent = 'Не удалось выполнить диагностику: ' + error.message;
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Проверить снова';
+      }
+    }
+
     function defaults(profile) {
       return Object.assign({
         name:'Мой персонаж',
@@ -802,6 +874,7 @@
     $('setupBack').addEventListener('click', () => setView('homeView'));
     $('backButton').addEventListener('click', () => setView('homeView'));
     $('refreshButton').addEventListener('click', loadChats);
+    $('runSystemCheckButton').addEventListener('click', runSystemCheck);
     $('searchInput').addEventListener('input', renderChats);
     document.querySelectorAll('.filter').forEach(button => button.addEventListener('click', () => {
       currentFilter = button.dataset.filter;
