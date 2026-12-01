@@ -302,7 +302,9 @@
         <div class="editor-actions">
           <button class="ghost-btn" id="viewConversationButton" type="button">Открыть историю переписки</button>
           <button class="ghost-btn" id="viewApprovalsButton" type="button">Очередь подтверждений</button>
+          <button class="ghost-btn" id="testAiButton" type="button">Проверить ИИ</button>
         </div>
+        <div class="subtle-info" id="aiTestStatus" hidden></div>
         <div class="editor-layout">
           <div class="editor-main">
             <section class="panel">
@@ -660,6 +662,34 @@
         $('conversationMessages').appendChild(message);
       }
     }
+    async function testAiConnection() {
+      const button = $('testAiButton');
+      const status = $('aiTestStatus');
+      if (!button || !status) return;
+      button.disabled = true;
+      button.textContent = 'Проверяем…';
+      status.hidden = false;
+      status.textContent = 'Отправляем тестовый запрос к AI-провайдеру…';
+      try {
+        const data = await api('/api/assistant/test', {
+          method:'POST',
+          body:JSON.stringify({
+            profile:{
+              name:$('name').value.trim(),
+              persona:$('persona').value.trim(),
+              topic:$('topic').value.trim()
+            }
+          })
+        });
+        status.textContent = 'ИИ отвечает · ' + data.model + ' · ' + data.reply;
+      } catch (error) {
+        status.textContent = 'Проверка не прошла: ' + error.message;
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Проверить ИИ';
+      }
+    }
+
     async function sendManualMessage(event) {
       event.preventDefault();
       if (!currentChat) return;
@@ -763,6 +793,7 @@
     $('viewApprovalsButton').addEventListener('click', loadApprovalsPage);
     $('viewConversationButton').addEventListener('click', openConversation);
     $('messageComposer').addEventListener('submit', sendManualMessage);
+    $('testAiButton').addEventListener('click', testAiConnection);
     $('inboxBack').addEventListener('click', () => setView('editorView'));
     $('refreshConversation').addEventListener('click', openConversation);
     $('approvalBack').addEventListener('click', () => setView('homeView'));
