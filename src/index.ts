@@ -24,7 +24,7 @@ const botToken = process.env.TELEGRAM_BOT_TOKEN || "";
 const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET || (botToken ? createHmac("sha256", botToken).update("tg-assis:telegram-webhook:v1").digest("hex") : "");
 const openRouterKey = process.env.OPENROUTER_API_KEY || "";
 const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
-const miniAppUrl = process.env.MINI_APP_URL || "https://merekwi.github.io/tg-assis/";
+const miniAppUrl = process.env.MINI_APP_URL || "https://merekwi.github.io/tg-assis/?v=20261201-2";
 const functionHostSuffix = process.env.NEON_FUNCTION_HOST_SUFFIX || "";
 const functionBranchId = process.env.NEON_BRANCH_ID || "";
 const functionBaseUrl = process.env.PUBLIC_BASE_URL || (functionBranchId && functionHostSuffix ? "https://" + functionBranchId + "-tgassis" + functionHostSuffix : "");
@@ -470,6 +470,14 @@ async function handleOwnerCommand(message: TgMessage) {
   if (text === "/start" || text === "/help") {
     const user = await ensureUser(fromId);
     if (message.chat.type === 'private') {
+      try {
+        await telegram("setChatMenuButton", {
+          chat_id: fromId,
+          menu_button: { type: "web_app", text: "TG Assis", web_app: { url: miniAppUrl } }
+        });
+      } catch (error) {
+        app.log.warn({ error, chatId: fromId }, "Could not refresh the user's Mini App menu button");
+      }
       const privateTitle = (message.from?.first_name || 'Личный чат') + ' · TG Assis';
       await sql`
         insert into bot_chats (owner_user_id, chat_id, chat_title, chat_type, enabled)
