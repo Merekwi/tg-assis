@@ -1,43 +1,54 @@
 # TG Assis
 
-Telegram AI assistant with two operating modes:
-- Personal assistant for the owner's Telegram Business-connected account.
-- Multi-user service where each user configures their own assistant profile.
+Telegram AI assistant with a **standard Telegram Bot mode that does not require Telegram Premium** and an optional Telegram Business integration.
+
+## Modes
+
+### 1. Standard bot mode (no Premium)
+- A user starts the bot in a normal private chat and can talk to their AI assistant there.
+- A user can add the bot to a group and send `/bind` to attach that group to their assistant profile.
+- Once bound, the assistant can reply to text messages in that group.
+- To receive all ordinary group messages, disable Group Privacy for the bot in @BotFather or make the bot an administrator. With privacy enabled, Telegram limits which group messages the bot receives.
+- Start the bot in a private chat with `/start` before using approval notifications.
+
+The standard Bot API does **not** let a bot read a user's unrelated private conversations or send messages as that user. It can only act in chats where the bot itself is present.
+
+### 2. Optional Telegram Business mode
+Business connections are an additional integration for users who want the bot to handle eligible chats on their behalf. This depends on Telegram's Business features, account eligibility, and the permissions granted by the account owner. It is not required for standard bot mode.
 
 ## Stack
 - Node.js 22 + TypeScript + Fastify
 - Neon PostgreSQL
-- Telegram Bot API (Business connections)
+- Telegram Bot API
 - OpenRouter for model routing
 
 ## Current MVP
 - Telegram webhook with secret-token validation
-- Business connection state tracking
-- Incoming Business message handling
-- Per-owner profile and per-chat memory
+- Standard private bot chat and bound group chat support
+- Optional Business connection state tracking and message handling
+- Per-owner assistant profile and recent chat context
 - OpenRouter chat completions
-- Mixed autonomy: routine replies can be sent automatically; sensitive/ambiguous replies are queued for owner approval
-- Telegram commands for status and pause/resume
+- Mixed autonomy with owner approval for messages flagged as sensitive
+- Telegram commands: `/start`, `/help`, `/status`, `/pause`, `/resume`, and group-only `/bind`
 
 ## Setup
 1. Create a Telegram bot with @BotFather.
-2. Enable Business Mode for the bot in BotFather, if available for your bot.
-3. Set up a Neon database and run `db/schema.sql`.
-4. Copy `.env.example` to `.env` and fill in secrets.
-5. Install dependencies: `npm install`.
-6. Run locally: `npm run dev`.
-7. Set Telegram webhook to `https://YOUR_HOST/webhook/telegram`, including the secret token.
-8. In Telegram Business settings, connect the bot and grant only the chat access needed.
+2. Set up a Neon database and run `db/schema.sql` (or apply the migrations in order).
+3. Copy `.env.example` to `.env` and fill in secrets.
+4. Install dependencies: `npm install`.
+5. Run locally: `npm run dev`.
+6. Set Telegram webhook to `https://YOUR_HOST/webhook/telegram`, including the secret token.
+7. For group-wide replies, disable Group Privacy in @BotFather or make the bot an administrator, then add it to the group and send `/bind`.
 
 ## Environment
 See `.env.example`. Never commit real tokens, database URLs, or OpenRouter keys.
 
 ## Safety
 - The assistant must be transparent that it is automated when asked.
-- It must not impersonate the account owner or conceal automation.
-- Respect Telegram's connected-chat permissions and opt-outs.
-- Approval is required for financial commitments, sharing personal data, meeting arrangements, legal/medical advice, emotionally sensitive conversations, and ambiguous/high-impact messages.
+- It must not impersonate a human or conceal automation.
+- Respect chat permissions and opt-outs.
+- Mixed/manual approval is required for potentially sensitive or high-impact messages.
 - Do not use the assistant for spam, unsolicited mass messaging, or evading platform limits.
 
 ## Deployment
-Deploy the Node service to a host that supports persistent HTTP webhooks. Configure the environment variables and then register the Telegram webhook. Keep the Neon connection string and all API keys in the host's secret manager.
+Deploy the Node service to a host that supports persistent HTTP webhooks. Configure environment variables and register the Telegram webhook. Keep the Neon connection string and all API keys in the host's secret manager.
