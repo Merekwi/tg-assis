@@ -79,7 +79,7 @@ create table if not exists chat_memories (
 create table if not exists pending_approvals (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references app_users(id) on delete cascade,
-  business_connection_id text not null,
+  business_connection_id text,
   chat_id bigint not null,
   proposed_text text not null,
   reason text not null,
