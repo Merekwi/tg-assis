@@ -481,7 +481,12 @@ export default {
     const result = await app.inject({
       method: method as any,
       url: url.pathname + url.search,
-      headers: Object.fromEntries(request.headers.entries()),
+      headers: {
+        ...Object.fromEntries(request.headers.entries()),
+        host: url.host,
+        "x-forwarded-host": url.host,
+        "x-forwarded-proto": url.protocol.replace(":", "")
+      },
       payload
     });
     const headers = new Headers();
