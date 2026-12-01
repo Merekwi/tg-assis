@@ -1,13 +1,528 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="https://telegram.org/js/telegram-web-app.js"></script><script src="./config.js"></script><title>TG Assis</title><style>
-:root{color-scheme:dark;--bg:#10131d;--panel:#1b2230;--line:#30394a;--text:#f4f6fb;--muted:#9ba8bd;--accent:#8b7cff}*{box-sizing:border-box}body{margin:0;padding:22px 16px 40px;background:radial-gradient(at 90% 0%,#302750,transparent 40%),var(--bg);color:var(--text);font:15px system-ui;max-width:720px;margin:auto}.brand{font-size:24px;font-weight:850;margin-bottom:22px}.brand span{color:var(--accent)}.hero,.item,.editor{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;margin:12px 0}.hero{background:linear-gradient(130deg,#292349,#1b2230);border-color:#49406f}.muted,small{color:var(--muted)}button,.item{font:inherit;color:var(--text)}.item{width:100%;text-align:left;display:block}.field{margin:14px 0}.field label{display:block;color:var(--muted);font-size:11px;font-weight:750;margin-bottom:6px}.field input,.field textarea,.field select{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;background:#111722;color:var(--text);font:inherit}.field textarea{min-height:75px}.primary{width:100%;padding:14px;border:0;border-radius:12px;background:var(--accent);color:white;font-weight:800}.hidden{display:none}.back{background:none;border:0;color:#c9c1ff;padding:0}.status{color:var(--muted);font-size:12px;text-align:center;margin:12px}
-</style></head><body><div class="brand">TG <span>Assis</span></div><div id="home"><div class="hero"><b>Каждому чату свой характер.</b><p class="muted">Выбери чат и настрой отдельного ИИ-персонажа, его стиль, язык и цель общения.</p></div><h3>Подключённые чаты</h3><div id="chats"></div><div id="status" class="status"></div></div><div id="edit" class="hidden"><button class="back" id="back">← Все чаты</button><h2 id="title"></h2>
-<div class="field"><label>ИМЯ ПЕРСОНАЖА</label><input id="name" placeholder="Например, Алекс"></div><div class="field"><label>РОЛЬ И КОНТЕКСТ</label><textarea id="persona" placeholder="Кем является персонаж, что ему важно знать"></textarea></div><div class="field"><label>ТЕМА</label><input id="topic"></div><div class="field"><label>ЦЕЛЬ РАЗГОВОРА</label><textarea id="goal"></textarea></div><div class="field"><label>ХАРАКТЕР</label><textarea id="personality"></textarea></div><div class="field"><label>СТИЛЬ</label><input id="style"></div><div class="field"><label>ЯЗЫК</label><select id="language"><option value="ru">Русский</option><option value="en">English</option><option value="de">Deutsch</option><option value="auto">Автоматически</option></select></div><div class="field"><label>АВТОНОМНОСТЬ</label><select id="autonomy"><option value="mixed">Смешанная</option><option value="manual">Только черновики</option><option value="automatic">Автоматическая</option></select></div><label><input id="enabled" type="checkbox" checked> Ассистент активен</label><p><button class="primary" id="save">Сохранить</button></p><div id="saved" class="status"></div></div>
-<script>
-const API_BASE=window.TG_ASSIS_API_BASE||"";const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const init=tg?.initData||"";let current;
-async function api(url,opt={}){const r=await fetch(API_BASE+url,{...opt,headers:{"content-type":"application/json","authorization":"tma "+init}});const d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка");return d}
-const $=id=>document.getElementById(id);
-function edit(c){current=c;$("home").classList.add("hidden");$("edit").classList.remove("hidden");$("title").textContent=c.title;const p=c.profile||{};for(const k of ["name","persona","topic","goal","personality","style","language","autonomy"])$(k).value=p[k]??({name:"Мой персонаж",topic:"Непринуждённое общение",goal:"Поддерживать естественный и уважительный диалог",personality:"Дружелюбный, тактичный",style:"Кратко и естественно",language:"ru",autonomy:"mixed"}[k]||"");$("enabled").checked=p.enabled!==false}
-$("back").onclick=()=>{$("edit").classList.add("hidden");$("home").classList.remove("hidden")};
-$("save").onclick=async()=>{const p={};for(const k of ["name","persona","topic","goal","personality","style","language","autonomy"])p[k]=$(k).value;p.enabled=$("enabled").checked;try{await api("/api/chats/"+encodeURIComponent(current.chat_id)+"/profile",{method:"PUT",body:JSON.stringify(p)});$("saved").textContent="Настройки сохранены";current.profile=p}catch(e){$("saved").textContent=e.message}};
-async function load(){try{if(!init)throw Error("Открой Mini App из Telegram.");const d=await api("/api/chats");if(!d.chats.length){$("chats").innerHTML='<div class="item">Пока чатов нет. Добавь бота в группу и отправь /bind либо подключи его в Telegram Business. Чаты появятся после первого входящего сообщения.</div>';return}for(const c of d.chats){const b=document.createElement("button");b.className="item";b.textContent=(c.type==="group"?"👥 ":"💬 ")+c.title+" · "+(c.profile?.name||"Настроить");b.onclick=()=>edit(c);$("chats").append(b)}}catch(e){$("status").textContent=e.message}}load();
-</script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e16">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="./config.js"></script>
+  <title>TG Assis — управление AI</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
+    :root {
+      color-scheme: dark;
+      --bg:#0b0e16; --surface:#121724; --surface-2:#171e2e; --surface-3:#1d2638;
+      --line:rgba(176,190,218,.12); --line-strong:rgba(176,190,218,.2);
+      --text:#f2f5fc; --muted:#8d9ab1; --muted-2:#64728b;
+      --violet:#8d7cff; --violet-light:#b0a5ff; --cyan:#66d8d1;
+      --lime:#c4ef83; --danger:#fa858e; --radius:22px;
+      font-family:'DM Sans',system-ui,-apple-system,sans-serif;
+    }
+    *{box-sizing:border-box}
+    html{min-height:100%;background:var(--bg)}
+    body{margin:0;min-height:100vh;min-height:100svh;background:radial-gradient(ellipse 70% 42% at 86% -9%,rgba(95,78,190,.2),transparent 70%),radial-gradient(ellipse 55% 38% at -15% 35%,rgba(55,127,142,.09),transparent 70%),var(--bg);color:var(--text);font-size:14px}
+    button,input,textarea,select{font:inherit}
+    button{cursor:pointer}
+    button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--violet-light);outline-offset:3px}
+    .app-shell{width:min(100%,980px);margin:0 auto;padding:calc(17px + env(safe-area-inset-top)) 20px calc(104px + env(safe-area-inset-bottom))}
+    .topbar{height:48px;display:flex;align-items:center;justify-content:space-between;margin-bottom:27px}
+    .brand{display:flex;align-items:center;gap:11px}
+    .brand-mark{width:36px;height:36px;border-radius:12px;background:linear-gradient(145deg,#9c8bff,#6554d8);display:grid;place-items:center;box-shadow:0 7px 25px rgba(113,91,229,.28)}
+    .brand-mark svg{width:21px;height:21px}
+    .brand-name{font:800 16px Manrope,sans-serif;letter-spacing:-.5px}
+    .brand-name span{color:var(--violet-light)}
+    .brand-caption{font-size:10px;color:var(--muted);letter-spacing:1.2px;text-transform:uppercase;margin-top:1px}
+    .user-chip{height:37px;display:flex;align-items:center;gap:8px;padding:4px 10px 4px 5px;border:1px solid var(--line);border-radius:30px;background:rgba(255,255,255,.025);color:var(--muted);font-size:12px}
+    .user-avatar{width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:#29334a;color:#d8d2ff;font-weight:800}
+    .view{display:none;animation:appear .24s ease}
+    .view.active{display:block}
+    @keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+    .eyebrow{display:flex;align-items:center;gap:8px;color:var(--violet-light);font-size:10px;font-weight:800;letter-spacing:1.55px;text-transform:uppercase}
+    .eyebrow:before{content:"";width:17px;height:1px;background:var(--violet)}
+    .hero{position:relative;overflow:hidden;border:1px solid rgba(180,168,255,.17);border-radius:27px;padding:27px 28px 25px;background:linear-gradient(112deg,rgba(40,42,75,.94),rgba(24,31,50,.95) 57%,rgba(21,48,60,.88));box-shadow:0 18px 55px rgba(0,0,0,.16)}
+    .hero:after{content:"";position:absolute;right:-76px;top:-154px;width:340px;height:340px;border:1px solid rgba(173,164,255,.15);border-radius:50%;box-shadow:0 0 0 28px rgba(173,164,255,.025),0 0 0 58px rgba(173,164,255,.025),0 0 0 91px rgba(173,164,255,.02);pointer-events:none}
+    .hero-content{position:relative;z-index:1;max-width:610px}
+    h1,h2,h3,p{margin-top:0}
+    .hero h1{font:800 clamp(28px,5vw,43px)/1.08 Manrope,sans-serif;letter-spacing:-1.7px;margin:14px 0 11px;max-width:540px}
+    .hero h1 span{color:#b8afff}
+    .hero-copy{max-width:490px;color:#abb5ca;line-height:1.65;font-size:13px;margin:0}
+    .hero-bottom{display:flex;align-items:center;gap:11px;margin-top:23px;flex-wrap:wrap}
+    .primary-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:0;border-radius:13px;padding:12px 17px;background:linear-gradient(135deg,#a293ff,#7968ee);color:#fff;font-weight:800;font-size:12px;box-shadow:0 8px 22px rgba(119,98,234,.22);transition:transform .15s,filter .15s}
+    .primary-btn:active{transform:scale(.98);filter:brightness(.94)}
+    .ghost-btn{background:transparent;border:1px solid var(--line-strong);color:#c2cbe0;border-radius:13px;padding:11px 15px;font-size:12px;font-weight:700}
+    .hero-note{font-size:11px;color:#929db3}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:15px 0 29px}
+    .stat{border:1px solid var(--line);background:rgba(18,23,36,.78);border-radius:17px;padding:14px 16px;min-height:76px}
+    .stat-label{color:var(--muted);font-size:10px;letter-spacing:.45px}
+    .stat-value{font:800 22px Manrope,sans-serif;letter-spacing:-.7px;margin-top:4px}
+    .stat-value small{font:600 11px 'DM Sans',sans-serif;color:var(--muted);letter-spacing:0;margin-left:3px}
+    .section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 1px 14px}
+    .section-head h2{font:800 19px Manrope,sans-serif;letter-spacing:-.55px;margin:0}
+    .section-sub{font-size:11px;color:var(--muted);margin-top:4px}
+    .text-link{border:0;background:none;color:var(--violet-light);font-size:11px;font-weight:700;padding:6px 0}
+    .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:13px}
+    .searchbox{height:42px;flex:1;display:flex;align-items:center;gap:9px;padding:0 13px;border-radius:12px;border:1px solid var(--line);background:rgba(18,23,36,.8);color:var(--muted)}
+    .searchbox svg{width:16px;height:16px;flex:none}
+    .searchbox input{width:100%;min-width:0;border:0;outline:0!important;background:transparent;color:var(--text);font-size:12px}
+    .searchbox input::placeholder{color:#64718a}
+    .filters{display:flex;gap:6px;flex:none}
+    .filter{border:1px solid var(--line);background:transparent;border-radius:10px;padding:9px 11px;color:var(--muted);font-size:11px;font-weight:700}
+    .filter.active{border-color:rgba(153,137,255,.42);background:rgba(141,124,255,.13);color:#c9c1ff}
+    .chat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+    .chat-card{position:relative;display:flex;align-items:center;gap:13px;min-width:0;padding:15px;border-radius:17px;border:1px solid var(--line);background:linear-gradient(140deg,rgba(23,30,46,.95),rgba(17,23,36,.95));text-align:left;color:var(--text);transition:border-color .18s,transform .18s}
+    .chat-card:hover{border-color:rgba(160,147,255,.4);transform:translateY(-1px)}
+    .chat-avatar{width:43px;height:43px;flex:none;display:grid;place-items:center;border-radius:14px;font:800 15px Manrope,sans-serif;color:#d9d4ff;background:linear-gradient(145deg,#514b80,#292e4c)}
+    .chat-avatar.group{color:#a9e8df;background:linear-gradient(145deg,#285a63,#203a4c)}
+    .chat-info{min-width:0;flex:1}
+    .chat-title{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .chat-description{font-size:10px;color:var(--muted);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .chat-status{display:flex;align-items:center;gap:5px;font-size:10px;color:#9ca9be;margin-top:7px}
+    .status-dot{width:6px;height:6px;border-radius:50%;background:var(--lime);box-shadow:0 0 8px rgba(196,239,131,.4)}
+    .status-dot.off{background:#68748a;box-shadow:none}
+    .chat-arrow{color:#71809a;font-size:19px;margin-left:1px}
+    .empty-state{grid-column:1/-1;text-align:center;padding:30px 20px;border:1px dashed var(--line-strong);border-radius:18px;background:rgba(18,23,36,.45)}
+    .empty-icon{width:48px;height:48px;margin:0 auto 12px;border-radius:15px;display:grid;place-items:center;background:rgba(141,124,255,.13);color:#b6aaff}
+    .empty-state h3{font:800 15px Manrope,sans-serif;margin:0 0 6px}
+    .empty-state p{max-width:360px;margin:0 auto;color:var(--muted);font-size:11px;line-height:1.6}
+    .connection-banner{display:flex;align-items:flex-start;gap:11px;padding:13px 15px;border-radius:14px;background:rgba(196,239,131,.055);border:1px solid rgba(196,239,131,.14);margin-top:17px}
+    .connection-banner svg{width:17px;height:17px;flex:none;color:var(--lime);margin-top:1px}
+    .connection-banner strong{display:block;font-size:11px;color:#dce9c9;margin-bottom:3px}
+    .connection-banner span{display:block;font-size:10px;line-height:1.55;color:#929eaa}
+    .error-banner{display:none;margin:14px 0 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(250,133,142,.25);background:rgba(250,133,142,.07);color:#ffc2c7;font-size:11px;line-height:1.5}
+    .error-banner.show{display:block}
+    /* editor */
+    .editor-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px}
+    .back-btn{display:inline-flex;align-items:center;gap:8px;padding:8px 0;border:0;background:none;color:#c4bbff;font-size:12px;font-weight:700}
+    .back-btn svg{width:16px;height:16px}
+    .editing-label{font-size:10px;color:var(--muted);letter-spacing:1px;text-transform:uppercase}
+    .editor-hero{display:flex;align-items:center;gap:15px;padding:19px;border:1px solid rgba(166,152,255,.18);border-radius:19px;background:linear-gradient(115deg,rgba(48,43,83,.72),rgba(21,34,48,.72));margin-bottom:14px}
+    .editor-avatar{width:52px;height:52px;flex:none;display:grid;place-items:center;border-radius:17px;background:linear-gradient(145deg,#9b8bff,#584ac2);box-shadow:0 8px 24px rgba(112,90,222,.25)}
+    .editor-avatar svg{width:26px;height:26px}
+    .editor-hero h1{font:800 21px Manrope,sans-serif;letter-spacing:-.65px;margin:0 0 4px}
+    .editor-hero p{font-size:11px;color:#a1abc1;margin:0}
+    .editor-layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(240px,.8fr);gap:14px;align-items:start}
+    .editor-main{display:grid;gap:12px}
+    .panel{border:1px solid var(--line);border-radius:18px;background:rgba(18,23,36,.86);padding:18px}
+    .panel-heading{display:flex;align-items:center;gap:10px;margin-bottom:15px}
+    .panel-number{width:25px;height:25px;border-radius:8px;display:grid;place-items:center;background:rgba(141,124,255,.13);color:#bcb2ff;font-size:10px;font-weight:800}
+    .panel-heading h2{font:800 13px Manrope,sans-serif;margin:0}
+    .panel-heading p{font-size:10px;color:var(--muted);margin:3px 0 0}
+    .field{margin-top:12px}
+    .field:first-of-type{margin-top:0}
+    .field label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;color:#a8b4ca;font-size:10px;font-weight:800;letter-spacing:.55px;text-transform:uppercase}
+    .optional{font-size:9px;font-weight:500;letter-spacing:0;text-transform:none;color:#65738b}
+    .control{width:100%;border:1px solid var(--line-strong);border-radius:11px;padding:11px 12px;background:#0e1420;color:var(--text);font-size:12px;line-height:1.5;transition:border-color .15s}
+    .control::placeholder{color:#5e6b82}
+    .control:focus{outline:none;border-color:rgba(157,143,255,.7)}
+    textarea.control{min-height:82px;resize:vertical}
+    .field-hint{color:#71809a;font-size:10px;line-height:1.5;margin:6px 1px 0}
+    .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:12px 13px;background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:12px}
+    .toggle-copy strong{display:block;font-size:11px}
+    .toggle-copy span{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+    .switch{position:relative;width:40px;height:23px;flex:none}
+    .switch input{position:absolute;opacity:0;width:1px;height:1px}
+    .switch-track{position:absolute;inset:0;border-radius:30px;background:#384258;transition:background .2s}
+    .switch-track:after{content:"";position:absolute;width:17px;height:17px;top:3px;left:3px;border-radius:50%;background:#f4f5fb;transition:transform .2s}
+    .switch input:checked + .switch-track{background:#7666e8}
+    .switch input:checked + .switch-track:after{transform:translateX(17px)}
+    .choice-list{display:grid;gap:7px}
+    .choice{display:flex;align-items:flex-start;gap:10px;padding:11px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.018);color:var(--text);text-align:left}
+    .choice.active{border-color:rgba(157,143,255,.48);background:rgba(141,124,255,.09)}
+    .choice-radio{width:14px;height:14px;flex:none;border:1px solid #66718a;border-radius:50%;margin-top:2px;position:relative}
+    .choice.active .choice-radio{border-color:#a99dff}
+    .choice.active .choice-radio:after{content:"";position:absolute;inset:3px;border-radius:50%;background:#b3a9ff}
+    .choice strong{font-size:11px;display:block}
+    .choice small{display:block;color:var(--muted);font-size:10px;line-height:1.45;margin-top:3px}
+    .preview-card{position:sticky;top:12px;border:1px solid rgba(102,216,209,.16);border-radius:18px;padding:17px;background:linear-gradient(160deg,rgba(28,61,68,.28),rgba(18,23,36,.9) 55%)}
+    .preview-kicker{font-size:9px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--cyan)}
+    .preview-card h3{font:800 14px Manrope,sans-serif;margin:8px 0 12px}
+    .bubble{padding:12px;border-radius:13px 13px 13px 4px;background:#1c2937;border:1px solid rgba(102,216,209,.1);color:#d6e3e8;font-size:11px;line-height:1.6}
+    .bubble-meta{font-size:9px;color:#8297a2;margin-top:7px}
+    .preview-foot{font-size:10px;line-height:1.5;color:var(--muted);margin:13px 0 0}
+    .savebar{position:fixed;z-index:5;left:0;right:0;bottom:0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:rgba(11,14,22,.88);backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+    .savebar-inner{width:min(100%,940px);margin:auto;display:flex;align-items:center;justify-content:space-between;gap:14px}
+    .save-hint{font-size:10px;color:var(--muted)}
+    .savebar .primary-btn{min-width:155px}
+    .toast{position:fixed;z-index:10;left:50%;bottom:calc(82px + env(safe-area-inset-bottom));transform:translate(-50%,12px);padding:10px 15px;background:#202a3b;border:1px solid var(--line-strong);border-radius:12px;color:#e6edfa;font-size:11px;opacity:0;pointer-events:none;transition:.2s;box-shadow:0 12px 35px rgba(0,0,0,.3);white-space:nowrap}
+    .toast.show{opacity:1;transform:translate(-50%,0)}
+    .setup-list{display:grid;gap:10px;margin-top:17px}
+    .setup-step{display:flex;gap:12px;padding:14px;border:1px solid var(--line);border-radius:15px;background:rgba(18,23,36,.75)}
+    .setup-step>span{width:25px;height:25px;flex:none;border-radius:8px;display:grid;place-items:center;background:rgba(141,124,255,.14);color:#bdb3ff;font-size:10px;font-weight:800}
+    .setup-step strong{display:block;font-size:12px;margin-bottom:4px}
+    .setup-step p{font-size:10px;line-height:1.55;color:var(--muted);margin:0}
+    .setup-step code{color:#c9c0ff;font-size:10px;background:rgba(141,124,255,.1);padding:2px 5px;border-radius:5px}
+    @media(max-width:680px){
+      .app-shell{padding-left:15px;padding-right:15px}
+      .hero{padding:23px 20px 21px;border-radius:22px}
+      .hero:after{right:-205px;opacity:.6}
+      .hero h1{font-size:32px}
+      .stats{gap:8px;margin-bottom:25px}
+      .stat{padding:12px 11px;min-height:69px}
+      .stat-value{font-size:20px}
+      .chat-grid{grid-template-columns:1fr}
+      .toolbar{flex-wrap:wrap}
+      .filters{width:100%}
+      .filter{flex:1}
+      .editor-layout{grid-template-columns:1fr}
+      .preview-card{position:static;order:-1}
+      .panel{padding:15px}
+      .section-head h2{font-size:18px}
+    }
+    @media(max-width:360px){
+      .brand-caption{display:none}
+      .hero h1{font-size:29px}
+      .hero-bottom{align-items:flex-start;flex-direction:column}
+      .savebar-inner{align-items:center}
+      .save-hint{max-width:135px;line-height:1.4}
+      .savebar .primary-btn{min-width:135px;padding:12px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5 7.5 12 4l7 3.5v9L12 20l-7-3.5v-9Z" stroke="white" stroke-width="1.6"/><path d="m8.2 12 2.3 2.3 5.3-5.4" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div><div class="brand-name">TG <span>ASSIS</span></div><div class="brand-caption">AI chat workspace</div></div>
+      </div>
+      <div class="user-chip"><div class="user-avatar" id="userAvatar">A</div><span id="userName">Мой кабинет</span></div>
+    </header>
+
+    <main>
+      <section class="view active" id="homeView">
+        <div class="hero">
+          <div class="hero-content">
+            <div class="eyebrow">Панель управления</div>
+            <h1>Твой AI.<br><span>Твои правила.</span></h1>
+            <p class="hero-copy">Создай отдельного AI-персонажа для каждого чата. Задай ему роль, контекст и манеру общения. Никаких одинаковых ответов для всех.</p>
+            <div class="hero-bottom">
+              <button class="primary-btn" id="connectButton">Как подключить чат <span aria-hidden="true">↗</span></button>
+              <span class="hero-note">Настройки каждого чата независимы</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><div class="stat-label">Подключено чатов</div><div class="stat-value" id="chatCount">—</div></div>
+          <div class="stat"><div class="stat-label">AI активен</div><div class="stat-value" id="activeCount">—</div></div>
+          <div class="stat"><div class="stat-label">Персонажи</div><div class="stat-value" id="personaCount">—</div></div>
+        </div>
+
+        <div class="section-head">
+          <div><h2>Твои чаты</h2><div class="section-sub">Выбери диалог, чтобы настроить его AI</div></div>
+          <button class="text-link" id="refreshButton">Обновить ↻</button>
+        </div>
+        <div class="toolbar">
+          <label class="searchbox">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5" stroke-linecap="round"/></svg>
+            <input id="searchInput" type="search" placeholder="Найти чат..." autocomplete="off">
+          </label>
+          <div class="filters" role="group" aria-label="Фильтр чатов">
+            <button class="filter active" data-filter="all">Все</button>
+            <button class="filter" data-filter="business">Личные</button>
+            <button class="filter" data-filter="group">Группы</button>
+          </div>
+        </div>
+        <div class="chat-grid" id="chatList">
+          <div class="empty-state"><div class="empty-icon">···</div><h3>Загружаем чаты</h3><p>Подтягиваем подключённые диалоги.</p></div>
+        </div>
+        <div class="error-banner" id="errorBanner"></div>
+        <div class="connection-banner">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/><circle cx="12" cy="12" r="6.5"/></svg>
+          <div><strong>Приватность под контролем</strong><span>Бот работает только в чатах, к которым ты сам дал доступ. Для групп добавь его и отправь /bind.</span></div>
+        </div>
+      </section>
+
+      <section class="view" id="editorView">
+        <div class="editor-top">
+          <button class="back-btn" id="backButton"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 18-6-6 6-6M9 12h12" stroke-linecap="round" stroke-linejoin="round"/></svg> Все чаты</button>
+          <span class="editing-label">Настройки диалога</span>
+        </div>
+        <div class="editor-hero">
+          <div class="editor-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5"><path d="M12 3.5 14 9l5.5 2-5.5 2-2 5.5-2-5.5-5.5-2L10 9l2-5.5Z"/><path d="m18.5 16 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z" opacity=".7"/></svg></div>
+          <div><h1 id="editorChatTitle">Название чата</h1><p id="editorChatMeta">Персональная настройка AI-персонажа</p></div>
+        </div>
+
+        <div class="editor-layout">
+          <div class="editor-main">
+            <section class="panel">
+              <div class="panel-heading"><span class="panel-number">01</span><div><h2>Кто такой твой AI?</h2><p>Имя и роль персонажа</p></div></div>
+              <div class="field"><label for="name">Имя персонажа</label><input class="control" id="name" maxlength="60" placeholder="Например, Алекс"></div>
+              <div class="field"><label for="persona">Роль и характер персонажа</label><textarea class="control" id="persona" placeholder="Кем он представляется, какой у него характер, чем интересуется..."></textarea><div class="field-hint">Опиши личность так, чтобы AI понимал, каким голосом и от чьего лица вести диалог.</div></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading"><span class="panel-number">02</span><div><h2>Контекст общения</h2><p>О чём говорить и что учитывать</p></div></div>
+              <div class="field"><label for="topic">Основная тема</label><input class="control" id="topic" placeholder="Например, повседневное общение, игры, учёба"></div>
+              <div class="field"><label for="goal">Цель диалога</label><textarea class="control" id="goal" placeholder="Какого результата должен добиваться AI в этом чате?"></textarea></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading"><span class="panel-number">03</span><div><h2>Манера общения</h2><p>Тон, длина и язык ответов</p></div></div>
+              <div class="field"><label for="personality">Характер общения</label><textarea class="control" id="personality" placeholder="Например, дружелюбный, уверенный, с юмором, но тактичный"></textarea></div>
+              <div class="field"><label for="style">Стиль ответов</label><input class="control" id="style" placeholder="Например, коротко, естественно, без канцелярита"></div>
+              <div class="field"><label for="language">Язык</label><select class="control" id="language"><option value="ru">Русский</option><option value="en">Английский</option><option value="de">Немецкий</option><option value="auto">Язык собеседника автоматически</option></select></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading"><span class="panel-number">04</span><div><h2>Самостоятельность</h2><p>Насколько свободно AI может отвечать</p></div></div>
+              <div class="choice-list" id="autonomyChoices">
+                <button class="choice" data-value="manual"><span class="choice-radio"></span><span><strong>Только черновики</strong><small>AI готовит ответ, а ты подтверждаешь его вручную.</small></span></button>
+                <button class="choice active" data-value="mixed"><span class="choice-radio"></span><span><strong>С подтверждением важных действий</strong><small>Обычные ответы автоматически, чувствительные темы требуют проверки.</small></span></button>
+                <button class="choice" data-value="automatic"><span class="choice-radio"></span><span><strong>Автоматические ответы</strong><small>AI отвечает сам в рамках заданных правил и ограничений.</small></span></button>
+              </div>
+              <div class="field-hint">Финансовые действия, передача личных данных и обещания от твоего имени всё равно требуют осторожности.</div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading"><span class="panel-number">05</span><div><h2>Состояние ассистента</h2><p>Включение для этого чата</p></div></div>
+              <div class="toggle-row">
+                <div class="toggle-copy"><strong>AI-персонаж активен</strong><span>Может обрабатывать новые сообщения в этом чате</span></div>
+                <label class="switch"><input id="enabled" type="checkbox" checked><span class="switch-track"></span></label>
+              </div>
+            </section>
+          </div>
+
+          <aside class="preview-card">
+            <div class="preview-kicker">Предпросмотр персонажа</div>
+            <h3 id="previewName">Мой персонаж</h3>
+            <div class="bubble" id="previewText">Привет! Я буду поддерживать естественный диалог и учитывать заданный контекст.</div>
+            <div class="bubble-meta" id="previewStyle">Русский · Смешанная самостоятельность</div>
+            <p class="preview-foot">Это пример оформления и выбранных настроек. Реальные ответы формируются AI с учётом истории конкретного чата.</p>
+          </aside>
+        </div>
+        <div class="savebar"><div class="savebar-inner"><span class="save-hint">Изменения применятся к этому чату</span><button class="primary-btn" id="saveButton">Сохранить настройки <span>↗</span></button></div></div>
+      </section>
+
+      <section class="view" id="setupView">
+        <div class="editor-top"><button class="back-btn" id="setupBack"><span>←</span> К чатам</button><span class="editing-label">Быстрый старт</span></div>
+        <div class="eyebrow">Подключение</div>
+        <h1 style="font:800 29px/1.15 Manrope,sans-serif;letter-spacing:-1px;margin:14px 0 8px">Сначала подключи чат.<br><span style="color:#b8afff">Остальное настроим здесь.</span></h1>
+        <p style="max-width:520px;color:var(--muted);font-size:12px;line-height:1.65">TG Assis не получает доступ ко всем твоим перепискам автоматически. Подключение выполняется отдельно для каждого нужного чата.</p>
+        <div class="setup-list">
+          <div class="setup-step"><span>01</span><div><strong>Личный чат через Telegram Business</strong><p>В Telegram открой настройки Business и подключи TG Assis как бизнес-бота. Выдай ему права на обработку сообщений только в нужных диалогах.</p></div></div>
+          <div class="setup-step"><span>02</span><div><strong>Групповой чат</strong><p>Добавь бота в группу и отправь команду <code>/bind</code>. После первого сообщения группа появится в списке.</p></div></div>
+          <div class="setup-step"><span>03</span><div><strong>Настрой своего персонажа</strong><p>Вернись на главную, выбери подключённый чат и задай имя, роль, контекст, стиль и режим самостоятельности.</p></div></div>
+        </div>
+        <div class="connection-banner" style="margin-top:17px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4m0 4h.01M10 3.8 2.9 18.1A1.7 1.7 0 0 0 4.4 20.5h15.2a1.7 1.7 0 0 0 1.5-2.4L13.5 3.8a1.7 1.7 0 0 0-3 0Z" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>Важно</strong><span>Обычный Telegram-бот не может читать чужие личные переписки, в которых он не участвует. Premium для настройки персонажей не требуется.</span></div></div>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try { tg.setHeaderColor('#0b0e16'); tg.setBackgroundColor('#0b0e16'); } catch (_) {}
+      const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      if (u) {
+        document.getElementById('userName').textContent = u.first_name || 'Мой кабинет';
+        document.getElementById('userAvatar').textContent = (u.first_name || 'A').slice(0,1).toUpperCase();
+      }
+    }
+
+    const API_BASE = String(window.TG_ASSIS_API_BASE || '').replace(/\/+$/, '');
+    const initData = tg && tg.initData ? tg.initData : '';
+    const $ = id => document.getElementById(id);
+    let chats = [];
+    let currentChat = null;
+    let currentFilter = 'all';
+    let currentAutonomy = 'mixed';
+
+    function showToast(message) {
+      const node = $('toast');
+      node.textContent = message;
+      node.classList.add('show');
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => node.classList.remove('show'), 2300);
+    }
+    function setView(name) {
+      ['homeView','editorView','setupView'].forEach(id => $(id).classList.toggle('active', id === name));
+      window.scrollTo({top:0,behavior:'smooth'});
+    }
+    async function api(path, options) {
+      if (!API_BASE || API_BASE.includes('YOUR_BACKEND_HOST')) throw new Error('Сервер приложения ещё не подключён. Интерфейс опубликован, но API пока не настроен.');
+      if (!initData) throw new Error('Открой Mini App через Telegram, чтобы авторизоваться.');
+      const response = await fetch(API_BASE + path, Object.assign({}, options || {}, {
+        headers: Object.assign({'content-type':'application/json','authorization':'tma ' + initData}, (options && options.headers) || {})
+      }));
+      let data = {};
+      try { data = await response.json(); } catch (_) {}
+      if (!response.ok) throw new Error(data.error || 'Не удалось выполнить запрос (' + response.status + ')');
+      return data;
+    }
+    function safeInitial(value, fallback) {
+      const text = String(value || fallback || '?').trim();
+      return text ? text.slice(0,1).toUpperCase() : '?';
+    }
+    function renderChats() {
+      const root = $('chatList');
+      const query = $('searchInput').value.trim().toLowerCase();
+      const visible = chats.filter(chat => {
+        const matchesType = currentFilter === 'all' || chat.type === currentFilter;
+        const matchesQuery = !query || String(chat.title || '').toLowerCase().includes(query);
+        return matchesType && matchesQuery;
+      });
+      root.innerHTML = '';
+      if (!visible.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        const title = chats.length ? 'Ничего не найдено' : 'Пока нет подключённых чатов';
+        const body = chats.length ? 'Измени поисковый запрос или фильтр.' : 'Подключи бота к личному чату через Telegram Business или добавь его в группу и отправь /bind.';
+        empty.innerHTML = '<div class="empty-icon">+</div><h3>' + title + '</h3><p>' + body + '</p>';
+        root.appendChild(empty);
+        return;
+      }
+      visible.forEach(chat => {
+        const profile = chat.profile || {};
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'chat-card';
+        const avatar = document.createElement('div');
+        avatar.className = 'chat-avatar' + (chat.type === 'group' ? ' group' : '');
+        avatar.textContent = safeInitial(chat.title, 'Ч');
+        const info = document.createElement('div');
+        info.className = 'chat-info';
+        const title = document.createElement('div');
+        title.className = 'chat-title';
+        title.textContent = chat.title || 'Без названия';
+        const desc = document.createElement('div');
+        desc.className = 'chat-description';
+        desc.textContent = profile.name ? 'AI-персонаж · ' + profile.name : 'Персонаж ещё не настроен';
+        const status = document.createElement('div');
+        status.className = 'chat-status';
+        const dot = document.createElement('span');
+        dot.className = 'status-dot' + (profile.enabled === false ? ' off' : '');
+        const label = document.createElement('span');
+        label.textContent = profile.enabled === false ? 'Выключен' : (profile.name ? 'Активен' : 'Готов к настройке');
+        status.append(dot,label);
+        info.append(title,desc,status);
+        const arrow = document.createElement('span');
+        arrow.className = 'chat-arrow';
+        arrow.textContent = '›';
+        card.append(avatar,info,arrow);
+        card.addEventListener('click', () => openEditor(chat));
+        root.appendChild(card);
+      });
+    }
+    function updateStats() {
+      $('chatCount').textContent = chats.length;
+      $('activeCount').textContent = chats.filter(c => !c.profile || c.profile.enabled !== false).length;
+      $('personaCount').textContent = chats.filter(c => c.profile && c.profile.name).length;
+    }
+    function showError(message) {
+      const node = $('errorBanner');
+      node.textContent = message;
+      node.classList.add('show');
+    }
+    async function loadChats() {
+      $('errorBanner').classList.remove('show');
+      $('chatList').innerHTML = '<div class="empty-state"><div class="empty-icon">···</div><h3>Обновляем список</h3><p>Загружаем подключённые чаты.</p></div>';
+      try {
+        const data = await api('/api/chats');
+        chats = Array.isArray(data.chats) ? data.chats : [];
+        updateStats();
+        renderChats();
+      } catch (error) {
+        chats = [];
+        updateStats();
+        renderChats();
+        showError(error.message);
+      }
+    }
+    function defaults(profile) {
+      return Object.assign({
+        name:'Мой персонаж',
+        persona:'',
+        topic:'Непринуждённое общение',
+        goal:'Поддерживать естественный и уважительный диалог',
+        personality:'Дружелюбный, тактичный',
+        style:'Кратко и естественно',
+        language:'ru',
+        autonomy:'mixed',
+        enabled:true
+      }, profile || {});
+    }
+    function setAutonomy(value) {
+      currentAutonomy = value || 'mixed';
+      document.querySelectorAll('.choice').forEach(button => button.classList.toggle('active', button.dataset.value === currentAutonomy));
+      updatePreview();
+    }
+    function updatePreview() {
+      const name = $('name').value.trim() || 'Мой персонаж';
+      const langNames = {ru:'Русский',en:'English',de:'Deutsch',auto:'Язык собеседника'};
+      const autonomyNames = {manual:'Только черновики',mixed:'С подтверждением',automatic:'Автоматические ответы'};
+      $('previewName').textContent = name;
+      $('previewText').textContent = $('goal').value.trim() || 'Привет! Я буду поддерживать естественный диалог и учитывать заданный контекст.';
+      $('previewStyle').textContent = (langNames[$('language').value] || 'Русский') + ' · ' + (autonomyNames[currentAutonomy] || autonomyNames.mixed);
+    }
+    function openEditor(chat) {
+      currentChat = chat;
+      const p = defaults(chat.profile);
+      $('editorChatTitle').textContent = chat.title || 'Без названия';
+      $('editorChatMeta').textContent = (chat.type === 'group' ? 'Групповой чат' : 'Личный чат') + ' · отдельный AI-профиль';
+      ['name','persona','topic','goal','personality','style','language'].forEach(key => { $(key).value = p[key] == null ? '' : p[key]; });
+      $('enabled').checked = p.enabled !== false;
+      setAutonomy(p.autonomy);
+      updatePreview();
+      setView('editorView');
+    }
+    async function saveProfile() {
+      if (!currentChat) return;
+      const button = $('saveButton');
+      button.disabled = true;
+      button.textContent = 'Сохраняем…';
+      const profile = {
+        name:$('name').value.trim(),
+        persona:$('persona').value.trim(),
+        topic:$('topic').value.trim(),
+        goal:$('goal').value.trim(),
+        personality:$('personality').value.trim(),
+        style:$('style').value.trim(),
+        language:$('language').value,
+        autonomy:currentAutonomy,
+        enabled:$('enabled').checked
+      };
+      try {
+        await api('/api/chats/' + encodeURIComponent(currentChat.chat_id) + '/profile', {
+          method:'PUT',
+          body:JSON.stringify(profile)
+        });
+        currentChat.profile = profile;
+        const index = chats.findIndex(c => String(c.chat_id) === String(currentChat.chat_id));
+        if (index >= 0) chats[index].profile = profile;
+        updateStats();
+        renderChats();
+        showToast('Настройки сохранены');
+        setView('homeView');
+      } catch (error) {
+        showToast(error.message);
+        button.disabled = false;
+        button.innerHTML = 'Сохранить настройки <span>↗</span>';
+        return;
+      }
+      button.disabled = false;
+      button.innerHTML = 'Сохранить настройки <span>↗</span>';
+    }
+
+    $('connectButton').addEventListener('click', () => setView('setupView'));
+    $('setupBack').addEventListener('click', () => setView('homeView'));
+    $('backButton').addEventListener('click', () => setView('homeView'));
+    $('refreshButton').addEventListener('click', loadChats);
+    $('searchInput').addEventListener('input', renderChats);
+    document.querySelectorAll('.filter').forEach(button => button.addEventListener('click', () => {
+      currentFilter = button.dataset.filter;
+      document.querySelectorAll('.filter').forEach(item => item.classList.toggle('active', item === button));
+      renderChats();
+    }));
+    document.querySelectorAll('.choice').forEach(button => button.addEventListener('click', () => setAutonomy(button.dataset.value)));
+    ['name','goal','language'].forEach(id => $(id).addEventListener('input', updatePreview));
+    $('saveButton').addEventListener('click', saveProfile);
+    loadChats();
+  </script>
+</body>
+</html>
