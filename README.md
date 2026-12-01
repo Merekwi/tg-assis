@@ -52,6 +52,18 @@ Each chat has an independent AI persona: display name, role/context, topic, goal
 6. Set Telegram webhook to `https://YOUR_HOST/webhook/telegram`, including the secret token.
 7. For group-wide replies, disable Group Privacy in @BotFather or make the bot an administrator, then add it to the group and send `/bind`.
 
+## Deploy the Neon backend
+
+The production API runs as Neon Function `tgassis` on project `falling-rain-81241481`, branch `main`. Neon injects `DATABASE_URL` and the Function URL metadata at runtime. The GitHub Pages frontend already points to that Function URL.
+
+To deploy backend changes, add these repository secrets in **Settings → Secrets and variables → Actions**:
+
+- `NEON_API_KEY` — a project-scoped Neon API key for this project.
+- `TELEGRAM_BOT_TOKEN` — the current bot token from @BotFather.
+- `OPENROUTER_API_KEY` — the OpenRouter API key.
+
+Then open **Actions → Deploy TG Assis backend → Run workflow**. The workflow type-checks the code, deploys the Neon Function and checks its health endpoint. The webhook and Telegram Mini App menu button are registered automatically on the first request after deployment. Do not put secrets in source files, frontend config, commits, or chat messages.
+
 ## Environment
 See `.env.example`. Never commit real tokens, database URLs, or OpenRouter keys.
 
