@@ -441,39 +441,7 @@ async function handleOwnerCommand(message: TgMessage) {
 
 app.get("/health", async () => ({ ok: true, service: "tg-assis", runtime: "neon-functions" }));
 
-app.post("/admin/register-webhook", async (request: any, reply) => {
-  const supplied = String(request.headers["x-setup-secret"] || "");
-  if (!webhookSecret || !botToken) return reply.code(503).send({ error: "Telegram secrets are not configured." });
-  const a = Buffer.from(supplied);
-  const b = Buffer.from(webhookSecret);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return reply.code(401).send({ error: "Unauthorized" });
-  const host = String(request.headers["x-forwarded-host"] || request.headers.host || "");
-  const proto = String(request.headers["x-forwarded-proto"] || "https");
-  const webhookUrl = `${proto.split(",")[0]}://${host.split(",")[0]}/webhook/telegram`;
-  await telegram("setWebhook", {
-    url: webhookUrl,
-    secret_token: webhookSecret,
-    allowed_updates: ["message", "business_connection", "business_message", "edited_business_message"]
-  });
-  await telegram("setChatMenuButton", {
-    menu_button: { type: "web_app", text: "Открыть TG Assis", web_app: { url: miniAppUrl } }
-  });
-  return { ok: true, webhook_url: webhookUrl, mini_app_url: miniAppUrl, menu_button: "set" };
-});
-
-app.get("/app", async (_request, reply) => reply.type("text/html; charset=utf-8").send(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="https://telegram.org/js/telegram-web-app.js"></script><title>TG Assis</title><style>
-:root{color-scheme:dark;--bg:#10131d;--panel:#1b2230;--line:#30394a;--text:#f4f6fb;--muted:#9ba8bd;--accent:#8b7cff}*{box-sizing:border-box}body{margin:0;padding:22px 16px 40px;background:radial-gradient(at 90% 0%,#302750,transparent 40%),var(--bg);color:var(--text);font:15px system-ui;max-width:720px;margin:auto}.brand{font-size:24px;font-weight:850;margin-bottom:22px}.brand span{color:var(--accent)}.hero,.item,.editor{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;margin:12px 0}.hero{background:linear-gradient(130deg,#292349,#1b2230);border-color:#49406f}.muted,small{color:var(--muted)}button,.item{font:inherit;color:var(--text)}.item{width:100%;text-align:left;display:block}.field{margin:14px 0}.field label{display:block;color:var(--muted);font-size:11px;font-weight:750;margin-bottom:6px}.field input,.field textarea,.field select{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;background:#111722;color:var(--text);font:inherit}.field textarea{min-height:75px}.primary{width:100%;padding:14px;border:0;border-radius:12px;background:var(--accent);color:white;font-weight:800}.hidden{display:none}.back{background:none;border:0;color:#c9c1ff;padding:0}.status{color:var(--muted);font-size:12px;text-align:center;margin:12px}
-</style></head><body><div class="brand">TG <span>Assis</span></div><div id="home"><div class="hero"><b>Каждому чату свой характер.</b><p class="muted">Выбери чат и настрой отдельного ИИ-персонажа, его стиль, язык и цель общения.</p></div><h3>Подключённые чаты</h3><div id="chats"></div><div id="status" class="status"></div></div><div id="edit" class="hidden"><button class="back" id="back">← Все чаты</button><h2 id="title"></h2>
-<div class="field"><label>ИМЯ ПЕРСОНАЖА</label><input id="name" placeholder="Например, Алекс"></div><div class="field"><label>РОЛЬ И КОНТЕКСТ</label><textarea id="persona" placeholder="Кем является персонаж, что ему важно знать"></textarea></div><div class="field"><label>ТЕМА</label><input id="topic"></div><div class="field"><label>ЦЕЛЬ РАЗГОВОРА</label><textarea id="goal"></textarea></div><div class="field"><label>ХАРАКТЕР</label><textarea id="personality"></textarea></div><div class="field"><label>СТИЛЬ</label><input id="style"></div><div class="field"><label>ЯЗЫК</label><select id="language"><option value="ru">Русский</option><option value="en">English</option><option value="de">Deutsch</option><option value="auto">Автоматически</option></select></div><div class="field"><label>АВТОНОМНОСТЬ</label><select id="autonomy"><option value="mixed">Смешанная</option><option value="manual">Только черновики</option><option value="automatic">Автоматическая</option></select></div><label><input id="enabled" type="checkbox" checked> Ассистент активен</label><p><button class="primary" id="save">Сохранить</button></p><div id="saved" class="status"></div></div>
-<script>
-const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const init=tg?.initData||"";let current;
-async function api(url,opt={}){const r=await fetch(url,{...opt,headers:{"content-type":"application/json","authorization":"tma "+init}});const d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка");return d}
-const $=id=>document.getElementById(id);
-function edit(c){current=c;$("home").classList.add("hidden");$("edit").classList.remove("hidden");$("title").textContent=c.title;const p=c.profile||{};for(const k of ["name","persona","topic","goal","personality","style","language","autonomy"])$(k).value=p[k]??({name:"Мой персонаж",topic:"Непринуждённое общение",goal:"Поддерживать естественный и уважительный диалог",personality:"Дружелюбный, тактичный",style:"Кратко и естественно",language:"ru",autonomy:"mixed"}[k]||"");$("enabled").checked=p.enabled!==false}
-$("back").onclick=()=>{$("edit").classList.add("hidden");$("home").classList.remove("hidden")};
-$("save").onclick=async()=>{const p={};for(const k of ["name","persona","topic","goal","personality","style","language","autonomy"])p[k]=$(k).value;p.enabled=$("enabled").checked;try{await api("/api/chats/"+encodeURIComponent(current.chat_id)+"/profile",{method:"PUT",body:JSON.stringify(p)});$("saved").textContent="Настройки сохранены";current.profile=p}catch(e){$("saved").textContent=e.message}};
-async function load(){try{if(!init)throw Error("Открой Mini App из Telegram.");const d=await api("/api/chats");if(!d.chats.length){$("chats").innerHTML='<div class="item">Пока чатов нет. Добавь бота в группу и отправь /bind либо подключи его в Telegram Business. Чаты появятся после первого входящего сообщения.</div>';return}for(const c of d.chats){const b=document.createElement("button");b.className="item";b.textContent=(c.type==="group"?"👥 ":"💬 ")+c.title+" · "+(c.profile?.name||"Настроить");b.onclick=()=>edit(c);$("chats").append(b)}}catch(e){$("status").textContent=e.message}}load();
-</script></body></html>`));
+app.get("/app", async (_request, reply) => reply.redirect(miniAppUrl));
 
 app.get("/api/chats", async (request, reply) => {
  let user:any;try{user=await miniAppUser(request)}catch(e:any){return reply.code(401).send({error:e.message})}
@@ -534,10 +502,34 @@ app.post("/webhook/telegram", async (request, reply) => {
 
 // Neon Functions invoke a Web-standard fetch handler. Fastify's inject adapter
 // keeps the existing routes, hooks and JSON handling without opening a TCP listener.
+async function configureTelegram(): Promise<void> {
+  if (!botToken || !webhookSecret || !functionBaseUrl) {
+    app.log.warn('Telegram setup skipped: required runtime configuration is missing.');
+    return;
+  }
+  const webhookUrl = functionBaseUrl.replace(/\\/+$/, '') + '/webhook/telegram';
+  await telegram('setWebhook', {
+    url: webhookUrl,
+    secret_token: webhookSecret,
+    allowed_updates: ['message', 'business_connection', 'business_message', 'edited_business_message']
+  });
+  await telegram('setChatMenuButton', {
+    menu_button: { type: 'web_app', text: 'Открыть TG Assis', web_app: { url: miniAppUrl } }
+  });
+  app.log.info({ webhookUrl, miniAppUrl }, 'Telegram webhook and Mini App menu button configured');
+}
+
+let telegramSetupPromise: Promise<void> | null = null;
 const fastifyReady = app.ready();
 export default {
   async fetch(request: Request): Promise<Response> {
     await fastifyReady;
+    if (!telegramSetupPromise) {
+      telegramSetupPromise = configureTelegram().catch(error => {
+        app.log.error({ error }, 'Telegram setup failed; verify Telegram bot credentials and Neon Function URL.');
+      });
+    }
+    await telegramSetupPromise;
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
     const payload = method === "GET" || method === "HEAD" ? undefined : await request.text();
