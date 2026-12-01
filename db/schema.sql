@@ -36,6 +36,7 @@ create table if not exists bot_chats (
   owner_user_id uuid not null references app_users(id) on delete cascade,
   chat_id bigint not null unique,
   chat_title text,
+  chat_type text not null default 'group' check (chat_type in ('private','group')),
   enabled boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -72,6 +73,7 @@ create table if not exists chat_memories (
   user_id uuid not null references app_users(id) on delete cascade,
   chat_id bigint not null,
   summary text not null default '',
+  last_message_id bigint not null default 0,
   updated_at timestamptz not null default now(),
   unique (user_id, chat_id)
 );
