@@ -20,10 +20,13 @@ type Update = {
 };
 
 const botToken = process.env.TELEGRAM_BOT_TOKEN || "";
-const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET || "";
+const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET || (botToken ? createHmac("sha256", botToken).update("tg-assis:telegram-webhook:v1").digest("hex") : "");
 const openRouterKey = process.env.OPENROUTER_API_KEY || "";
 const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
 const miniAppUrl = process.env.MINI_APP_URL || "https://merekwi.github.io/tg-assis/";
+const functionHostSuffix = process.env.NEON_FUNCTION_HOST_SUFFIX || "";
+const functionBranchId = process.env.NEON_BRANCH_ID || "";
+const functionBaseUrl = process.env.PUBLIC_BASE_URL || (functionBranchId && functionHostSuffix ? "https://" + functionBranchId + "-tgassis" + functionHostSuffix : "");
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("Neon did not inject DATABASE_URL for this function.");
 const sql = postgres(databaseUrl, { max: 5, idle_timeout: 20, connect_timeout: 10 });
