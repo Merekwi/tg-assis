@@ -533,6 +533,69 @@ async function handleOwnerCommand(message: TgMessage) {
   }
 }
 
+app.get("/api/diagnostics", async (request:any, reply) => {
+  let user:any;
+  try { user = await miniAppUser(request); } catch (error:any) { return reply.code(401).send({ error: error.message }); }
+  const [activity] = await sql`
+    select
+      (select count(*)::int from bot_chats where owner_user_id = ${user.id} and enabled = true) as bot_chats,
+      (select count(*)::int from chat_settings where user_id = ${user.id} and enabled = true) as business_chats,
+      (select count(*)::int from messages where user_id = ${user.id} and direction = 'incoming' and created_at > now() - interval '24 hours') as incoming_messages_24h,
+      (select count(*)::int from messages where user_id = ${user.id} and direction = 'outgoing' and created_at > now() - interval '24 hours') as outgoing_messages_24h,
+      (select count(*)::int from pending_approvals where user_id = ${user.id} and status = 'pending') as pending_approvals
+  `;
+  const connections = await sql`
+    select bc.is_enabled, coalesce((bc.rights ->> 'can_reply')::boolean, false) as can_reply,
+      (select count(*)::int from chat_settings cs where cs.business_connection_id = bc.id and cs.enabled = true) as chats
+    from business_connections bc where bc.user_id = ${user.id} order by bc.updated_at desc
+  `;
+  let webhook:any = { configured: false, pending_update_count: null, last_error_message: null, error: null };
+  try {
+    const info = await telegram<{ url?:string; pending_update_count?:number; last_error_message?:string }>("getWebhookInfo", {});
+    webhook = { configured: Boolean(info.url), pending_update_count: info.pending_update_count ?? 0, last_error_message: info.last_error_message || null, error: null };
+  } catch (error:any) { webhook.error = error instanceof Error ? error.message : String(error); }
+  return {
+    ai: { configured: Boolean(openRouterKey), model },
+    webhook,
+    business_connections: connections,
+    activity: activity || { bot_chats: 0, business_chats: 0, incoming_messages_24h: 0, outgoing_messages_24h: 0, pending_approvals: 0 }
+  };
+});
+
+app.post("/api/ai/test", async (request:any, reply) => {
+  try { await miniAppUser(request); } catch (error:any) { return reply.code(401).send({ error: error.message }); }
+  if (!openRouterKey) return reply.code(503).send({ error: "OPENROUTER_API_KEY не настроен на сервере." });
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + openRouterKey,
+        "Content-Type": "application/json",
+        "HTTP-Referer": process.env.PUBLIC_BASE_URL || "https://merekwi.github.io/tg-assis/",
+        "X-Title": "TG Assis diagnostic"
+      },
+      body: JSON.stringify({
+        model, temperature: 0.2, max_tokens: 45,
+        messages: [
+          { role: "system", content: "Ты проверяешь доступность модели. Ответь одной короткой фразой на русском." },
+          { role: "user", content: "Напиши: TG Assis AI работает." }
+        ]
+      })
+    });
+    const raw = await response.text();
+    let data:any = {};
+    try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
+    if (!response.ok) {
+      const detail = String(data?.error?.message || data?.message || raw || ("HTTP " + response.status)).slice(0, 350);
+      return reply.code(502).send({ error: "OpenRouter (" + response.status + "): " + detail, model });
+    }
+    const answer = String(data?.choices?.[0]?.message?.content || "").trim();
+    if (!answer) return reply.code(502).send({ error: "OpenRouter ответил без текста. Проверь выбранную модель.", model });
+    return { ok: true, model, answer: answer.slice(0, 180) };
+  } catch (error:any) {
+    return reply.code(502).send({ error: "Не удалось связаться с OpenRouter: " + (error instanceof Error ? error.message : String(error)), model });
+  }
+});
 app.get("/health", async (_request, reply) => {
   const missing: string[] = [];
   if (!botToken) missing.push("TELEGRAM_BOT_TOKEN");
@@ -815,7 +878,7 @@ app.post("/webhook/telegram", async (request, reply) => {
     return reply.send({ ok: true });
   } catch (error) {
     request.log.error({ error, update_id: update.update_id, update_types: updateTypes }, "Telegram update processing failed");
-    return reply.send({ ok: false, error: "update_processing_failed" });
+    return reply.code(500).send({ ok: false, error: "update_processing_failed" });
   }
 });
 
