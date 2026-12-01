@@ -454,6 +454,9 @@ async function handleBusinessMessage(message: TgMessage) {
 
   const profile = await getChatProfile(connection.user_id, message.chat.id);
   if (!profile.enabled) return;
+  const reason = chat.approval_required ? "Для этого чата включено подтверждение" : needsApproval(incoming, profile);
+  const typing = reason ? null : startTypingIndicator(message.chat.id, connectionId);
+  try {
   await refreshChatMemory(connection.user_id, message.chat.id);
 
   const reply = await generateReplyWithNotification(
@@ -464,7 +467,6 @@ async function handleBusinessMessage(message: TgMessage) {
     Number(connection.telegram_user_id)
   );
   if (!reply) return;
-  const reason = chat.approval_required ? "Для этого чата включено подтверждение" : needsApproval(incoming, profile);
   if (reason) {
     const [pending] = await sql`
       insert into pending_approvals (user_id, business_connection_id, chat_id, proposed_text, reason)
@@ -478,18 +480,17 @@ async function handleBusinessMessage(message: TgMessage) {
 
   const bubbles = splitReplyIntoMessages(reply);
   if (!bubbles.length) return;
-  const typing = startTypingIndicator(message.chat.id, connectionId);
-  try {
-    await sendReplyBubbles({
-      userId: connection.user_id,
-      chatId: message.chat.id,
-      messages: bubbles,
-      typing,
-      businessConnectionId: connectionId,
-      replyToMessageId: message.message_id
-    });
+  if (!typing) return;
+  await sendReplyBubbles({
+    userId: connection.user_id,
+    chatId: message.chat.id,
+    messages: bubbles,
+    typing,
+    businessConnectionId: connectionId,
+    replyToMessageId: message.message_id
+  });
   } finally {
-    await typing.stop();
+    if (typing) await typing.stop();
   }
 }
 
@@ -553,6 +554,9 @@ async function handleRegularMessage(message: TgMessage) {
     insert into messages (user_id, chat_id, telegram_message_id, direction, body)
     values (${owner.id}, ${destinationChatId}, ${message.message_id}, 'incoming', ${incoming})
   `;
+  const reason = needsApproval(incoming, profile);
+  const typing = reason ? null : startTypingIndicator(destinationChatId);
+  try {
   await refreshChatMemory(owner.id, destinationChatId);
 
   const reply = await generateReplyWithNotification(
@@ -563,7 +567,6 @@ async function handleRegularMessage(message: TgMessage) {
     ownerTelegramId
   );
   if (!reply) return;
-  const reason = needsApproval(incoming, profile);
   if (reason) {
     const [pending] = await sql`
       insert into pending_approvals (user_id, chat_id, proposed_text, reason)
@@ -577,17 +580,16 @@ async function handleRegularMessage(message: TgMessage) {
 
   const bubbles = splitReplyIntoMessages(reply);
   if (!bubbles.length) return;
-  const typing = startTypingIndicator(destinationChatId);
-  try {
-    await sendReplyBubbles({
-      userId: owner.id,
-      chatId: destinationChatId,
-      messages: bubbles,
-      typing,
-      replyToMessageId: message.message_id
-    });
+  if (!typing) return;
+  await sendReplyBubbles({
+    userId: owner.id,
+    chatId: destinationChatId,
+    messages: bubbles,
+    typing,
+    replyToMessageId: message.message_id
+  });
   } finally {
-    await typing.stop();
+    if (typing) await typing.stop();
   }
 }
 
