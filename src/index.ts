@@ -31,6 +31,8 @@ const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("Neon did not inject DATABASE_URL for this function.");
 const sql = postgres(databaseUrl, { max: 5, idle_timeout: 20, connect_timeout: 10 });
 const app = Fastify({ logger: true, bodyLimit: 1024 * 1024 });
+let telegramSetupPromise: Promise<void> | null = null;
+let telegramSetupError: string | null = null;
 
 const miniAppOrigin = "https://merekwi.github.io";
 app.addHook("onRequest", async (request, reply) => {
@@ -452,7 +454,28 @@ async function handleOwnerCommand(message: TgMessage) {
   }
 }
 
-app.get("/health", async () => ({ ok: true, service: "tg-assis", runtime: "neon-functions" }));
+app.get("/health", async (_request, reply) => {
+  const missing: string[] = [];
+  if (!botToken) missing.push("TELEGRAM_BOT_TOKEN");
+  if (!openRouterKey) missing.push("OPENROUTER_API_KEY");
+  if (!functionBaseUrl) missing.push("NEON_FUNCTION_HOST_SUFFIX / NEON_BRANCH_ID");
+  try {
+    await sql`select 1 as ok`;
+  } catch (error) {
+    app.log.error({ error }, "Database health check failed");
+    missing.push("DATABASE_URL connection");
+  }
+  if (telegramSetupError) missing.push("Telegram webhook or menu setup");
+  if (missing.length) {
+    return reply.code(503).send({
+      ok: false,
+      service: "tg-assis",
+      runtime: "neon-functions",
+      missing
+    });
+  }
+  return { ok: true, service: "tg-assis", runtime: "neon-functions", telegram: "configured", database: "connected" };
+});
 
 app.get("/app", async (_request, reply) => reply.redirect(miniAppUrl));
 
@@ -532,13 +555,13 @@ async function configureTelegram(): Promise<void> {
   app.log.info({ webhookUrl, miniAppUrl }, 'Telegram webhook and Mini App menu button configured');
 }
 
-let telegramSetupPromise: Promise<void> | null = null;
 const fastifyReady = app.ready();
 export default {
   async fetch(request: Request): Promise<Response> {
     await fastifyReady;
     if (!telegramSetupPromise) {
       telegramSetupPromise = configureTelegram().catch(error => {
+        telegramSetupError = error instanceof Error ? error.message : String(error);
         app.log.error({ error }, 'Telegram setup failed; verify Telegram bot credentials and Neon Function URL.');
       });
     }
