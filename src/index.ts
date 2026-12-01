@@ -35,8 +35,8 @@ app.addHook("onRequest", async (request, reply) => {
   if (origin === miniAppOrigin) {
     reply.header("Access-Control-Allow-Origin", miniAppOrigin);
     reply.header("Vary", "Origin");
-    reply.header("Access-Control-Allow-Methods", "GET, PUT, OPTIONS");
-    reply.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    reply.header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+    reply.header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Setup-Secret");
   }
 });
 app.options("/*", async (request, reply) => {
