@@ -63,6 +63,93 @@ async function telegram<T>(method: string, payload: Record<string, unknown>): Pr
   return data.result;
 }
 
+
+
+function splitReplyIntoMessages(raw: string): string[] {
+  const fence = String.fromCharCode(96).repeat(3);
+  const cleaned = raw.split(fence).join("").trim();
+  if (!cleaned) return [];
+  const lines = cleaned.split(/\n+/).map(line => line.trim()).filter(Boolean);
+  const bubbles: string[] = [];
+  for (const line of lines) {
+    const sentences = line
+      .split(/(?<=[.!?…])\s+(?=[А-ЯЁA-Z«"“0-9])/u)
+      .map(part => part.trim())
+      .filter(Boolean);
+    bubbles.push(...sentences);
+  }
+  if (bubbles.length > 4) {
+    return [...bubbles.slice(0, 3), bubbles.slice(3).join(" ")].slice(0, 4);
+  }
+  return bubbles.slice(0, 4);
+}
+
+function typingDelayMs(message: string): number {
+  const characters = Array.from(message).length;
+  const pauses = (message.match(/[,.!?;:…]/g) || []).length;
+  // Roughly 90 ms per character, with extra pauses at punctuation.
+  return Math.min(8500, Math.max(900, 650 + characters * 90 + pauses * 115));
+}
+
+function startTypingIndicator(chatId: number, businessConnectionId?: string) {
+  let stopped = false;
+  let requestInFlight = false;
+  let pending: Promise<void> = Promise.resolve();
+  const payload: Record<string, unknown> = { chat_id: chatId, action: "typing" };
+  if (businessConnectionId) payload.business_connection_id = businessConnectionId;
+
+  const refresh = () => {
+    if (stopped || requestInFlight) return;
+    requestInFlight = true;
+    pending = telegram<boolean>("sendChatAction", payload)
+      .then(() => undefined)
+      .catch(error => app.log.debug({ error, chatId }, "Telegram typing indicator could not be refreshed"))
+      .finally(() => { requestInFlight = false; });
+  };
+
+  refresh();
+  const timer = setInterval(refresh, 4000);
+  return {
+    refresh,
+    async stop() {
+      stopped = true;
+      clearInterval(timer);
+      await pending;
+    }
+  };
+}
+
+async function recordOutgoingMessage(userId: string, chatId: number, text: string, businessConnectionId?: string) {
+  await sql.unsafe(
+    "insert into messages (user_id, business_connection_id, chat_id, direction, body) values ($1, $2, $3, 'outgoing', $4)",
+    [userId, businessConnectionId ?? null, chatId, text]
+  );
+}
+
+async function sendReplyBubbles(options: {
+  userId: string;
+  chatId: number;
+  messages: string[];
+  typing: ReturnType<typeof startTypingIndicator>;
+  businessConnectionId?: string;
+  replyToMessageId?: number;
+}) {
+  for (let index = 0; index < options.messages.length; index++) {
+    const text = options.messages[index];
+    options.typing.refresh();
+    await new Promise(resolve => setTimeout(resolve, typingDelayMs(text)));
+
+    const payload: Record<string, unknown> = { chat_id: options.chatId, text };
+    if (options.businessConnectionId) payload.business_connection_id = options.businessConnectionId;
+    if (index === 0 && options.replyToMessageId) {
+      payload.reply_parameters = { message_id: options.replyToMessageId };
+    }
+
+    await telegram("sendMessage", payload);
+    await recordOutgoingMessage(options.userId, options.chatId, text, options.businessConnectionId);
+  }
+}
+
 async function ensureUser(telegramUserId: number) {
   const [user] = await sql`
     insert into app_users (telegram_user_id) values (${telegramUserId})
