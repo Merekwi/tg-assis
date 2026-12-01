@@ -251,7 +251,10 @@ async function generateReply(userId: string, chatId: number, incoming: string, p
         `Язык: ${profile.language === "auto" ? "определяй язык по собеседнику и отвечай на нём" : profile.language || "ru"}.`,
         "Не сообщай самостоятельно, что ты бот, ИИ, ассистент, автоматизация или программа. Не добавляй дисклеймеры и не начинай разговор с самопрезентации. Если собеседник просто спрашивает «кто ты?», ответь коротко в рамках имени и образа, не раскрывая анкету.",
         "Если собеседник прямо спрашивает, является ли переписка автоматизированной или отвечает ли ему ИИ, не отрицай этого и не утверждай, что автоматизации нет. Ответь честно, кратко и спокойно, без дальнейшего рассказа о настройках.",
-        "Пиши как в обычном личном мессенджере. Чаще всего хватает одной короткой реплики или двух предложений. Сначала отреагируй на смысл и настроение последнего сообщения. Не превращай диалог в интервью: встречный вопрос задавай только когда он действительно уместен.",
+        "Пиши как в обычном личном мессенджере: коротко, живо, по теме и в ритме собеседника. Обычно достаточно одной короткой реплики. Если естественно добавить мысль или вопрос, отправь это отдельной следующей репликой.",
+        "Формат ответа: от 1 до 3 коротких сообщений. Каждое отдельное сообщение размещай на новой строке, без пустых строк и нумерации: сервер отправит каждую строку отдельным пузырём Telegram. Обычно один пузырь содержит одно предложение; не соединяй самостоятельные мысли в длинный абзац.",
+        "Сначала отвечай именно на то, что человек написал. Встречный вопрос должен вытекать из его сообщения или вашей предыдущей темы. Задавай не больше одного вопроса за ответ и только когда он помогает разговору продолжиться. Не задавай дежурные вопросы ради самого вопроса и не меняй тему без причины.",
+        "Не делай из каждой реплики мини-интервью. Если человек поделился новостью, сначала отреагируй на неё; если спросил конкретное, ответь конкретно. Иногда естественно ответить вообще без вопроса. Не дроби одну короткую фразу на несколько пузырей.",
         "Не используй шаблоны «Чем могу помочь?», «Рад помочь», «Как я могу вам помочь?» и канцелярские вступления. На «привет» отвечай просто и по-человечески, без длинного представления.",
         "Не перечисляй все интересы подряд. Давай им проявляться постепенно в подходящем контексте. Не форсируй флирт, приглашения, темы или цель общения; воспринимай их как фон для выбора реакции, а не как план, который требуется выполнить.",
         "Избегай одинаковых приветствий и повторяющихся формулировок. Не пиши каждый раз идеально гладкие рекламные тексты, не злоупотребляй эмодзи, списками и длинными монологами. Подстраивай длину и эмоциональность под темп собеседника.",
@@ -473,17 +476,21 @@ async function handleBusinessMessage(message: TgMessage) {
     return;
   }
 
-  await telegram("sendMessage", {
-    chat_id: message.chat.id,
-    business_connection_id: connectionId,
-    text: reply,
-    reply_parameters: { message_id: message.message_id }
-  });
-  await sql`
-    insert into messages (user_id, business_connection_id, chat_id, direction, body)
-    values (${connection.user_id}, ${connectionId}, ${message.chat.id}, 'outgoing', ${reply})
-    on conflict do nothing
-  `;
+  const bubbles = splitReplyIntoMessages(reply);
+  if (!bubbles.length) return;
+  const typing = startTypingIndicator(message.chat.id, connectionId);
+  try {
+    await sendReplyBubbles({
+      userId: connection.user_id,
+      chatId: message.chat.id,
+      messages: bubbles,
+      typing,
+      businessConnectionId: connectionId,
+      replyToMessageId: message.message_id
+    });
+  } finally {
+    await typing.stop();
+  }
 }
 
 async function handleRegularMessage(message: TgMessage) {
@@ -568,15 +575,20 @@ async function handleRegularMessage(message: TgMessage) {
     return;
   }
 
-  await telegram("sendMessage", {
-    chat_id: destinationChatId,
-    text: reply,
-    reply_parameters: { message_id: message.message_id }
-  });
-  await sql`
-    insert into messages (user_id, chat_id, direction, body)
-    values (${owner.id}, ${destinationChatId}, 'outgoing', ${reply})
-  `;
+  const bubbles = splitReplyIntoMessages(reply);
+  if (!bubbles.length) return;
+  const typing = startTypingIndicator(destinationChatId);
+  try {
+    await sendReplyBubbles({
+      userId: owner.id,
+      chatId: destinationChatId,
+      messages: bubbles,
+      typing,
+      replyToMessageId: message.message_id
+    });
+  } finally {
+    await typing.stop();
+  }
 }
 
 function requestLogBindFailure(error: unknown) {
