@@ -76,7 +76,7 @@ async function handleBusinessConnection(connection: BusinessConnection) {
   const user = await ensureUser(connection.user.id);
   await sql`
     insert into business_connections (id, user_id, is_enabled, user_chat_id, rights)
-    values (${connection.id}, ${user.id}, ${connection.is_enabled}, ${connection.user_chat_id ?? null}, ${connection.rights ?? {}}::jsonb)
+    values (${connection.id}, ${user.id}, ${connection.is_enabled}, ${connection.user_chat_id ?? null}, ${sql.json(connection.rights ?? {})})
     on conflict (id) do update set
       is_enabled = excluded.is_enabled,
       user_chat_id = excluded.user_chat_id,
