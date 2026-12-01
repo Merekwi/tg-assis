@@ -141,7 +141,6 @@ async function generateReply(userId: string, chatId: number, incoming: string, p
       role: m.direction === "incoming" ? "user" : "assistant",
       content: m.body
     })),
-    { role: "user", content: incoming }
   ];
 
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
