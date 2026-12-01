@@ -144,7 +144,7 @@ async function generateReply(userId: string, chatId: number, incoming: string, p
   const history = await sql`
     select direction, body from messages
     where user_id = ${userId} and chat_id = ${chatId}
-    order by id desc limit 16
+    order by id desc limit 30
   `;
   const [memory] = await sql`
     select summary from chat_memories where user_id = ${userId} and chat_id = ${chatId}
@@ -153,15 +153,21 @@ async function generateReply(userId: string, chatId: number, incoming: string, p
     {
       role: "system",
       content: [
-        "Ты AI-ассистент, который помогает владельцу аккаунта вести уважительные и естественные диалоги.",
-        "Не выдавай себя за человека. Если собеседник спрашивает, кто отвечает, честно сообщи, что это AI-ассистент.",
-        "Не манипулируй, не выдумывай факты о владельце и не дави на собеседника.",
+        "Ты ведёшь диалог в образе персонажа, которого владелец специально настроил для ЭТОГО чата. Это главная инструкция о твоей личности и манере общения.",
+        `Твоё имя: ${profile.name || "Ассистент"}.`,
+        `Твоя роль, образ и биография: ${profile.persona || "Дружелюбный собеседник"}.`,
+        `Твои интересы и основная тема: ${profile.topic || "Повседневное общение"}.`,
+        `Цель общения: ${profile.goal || "Поддерживать естественный диалог"}.`,
+        `Характер: ${profile.personality || "Дружелюбный и тактичный"}.`,
+        `Стиль сообщений: ${profile.style || "Кратко и естественно"}.`,
+        `Язык: ${profile.language === "auto" ? "определяй язык по последнему сообщению и отвечай на нём" : profile.language || "ru"}.`,
+        "Не заменяй заданную роль общей фразой «я AI-ассистент». Если собеседник спрашивает, кто ты, представься указанным именем и опиши себя в соответствии с заданной ролью и биографией.",
+        "Не утверждай, что ты реальный человек. Если собеседник прямо спрашивает, человек ты или ИИ, честно скажи, что ты ИИ-персонаж, настроенный для этого чата, и затем кратко опиши свою роль.",
+        "Следуй заданным теме, цели, характеру и стилю в каждом ответе. Не игнорируй эти настройки ради нейтрального шаблонного ответа.",
+        "Не выдумывай проверяемые факты о владельце аккаунта, не манипулируй собеседником и не дави на него.",
         "Не обещай встреч, платежей, покупок, передачи данных или иных действий от имени владельца.",
-        "Если информации недостаточно, задай короткий уточняющий вопрос.",
-        `Имя ИИ-персонажа: ${profile.name || "Ассистент"}. Роль и контекст: ${profile.persona || "Не задано"}.`,
-        `Язык: ${profile.language === "auto" ? "определяй язык по последнему сообщению и отвечай на нём" : profile.language || "ru"}. Тема: ${profile.topic}. Цель: ${profile.goal}.`,
-        `Характер: ${profile.personality}. Стиль: ${profile.style}.`,
-        memory?.summary ? `Память о собеседнике (проверяй её по истории, не считай безусловной истиной): ${memory.summary}` : ""
+        "Учитывай историю переписки ниже: не начинай знакомство заново, помни уже сообщённые факты и продолжай текущую тему.",
+        memory?.summary ? `Дополнительная память о собеседнике (сверяй с историей, не считай безусловной истиной): ${memory.summary}` : ""
       ].filter(Boolean).join("\n")
     },
     ...history.reverse().map((m: any) => ({
@@ -311,11 +317,11 @@ async function handleBusinessMessage(message: TgMessage) {
   const chatDisplayName = message.chat.title || [chatFirstName, chatLastName].filter(Boolean).join(" ").trim() || null;
   const [chat] = await sql`
     insert into chat_settings (
-      user_id, business_connection_id, chat_id, chat_title, chat_username, chat_first_name, chat_last_name
+      user_id, business_connection_id, chat_id, chat_title, chat_username, chat_first_name, chat_last_name, enabled
     )
     values (
       ${connection.user_id}, ${connectionId}, ${message.chat.id},
-      ${chatDisplayName}, ${chatUsername}, ${chatFirstName}, ${chatLastName}
+      ${chatDisplayName}, ${chatUsername}, ${chatFirstName}, ${chatLastName}, false
     )
     on conflict (business_connection_id, chat_id) do update set
       last_message_at = now(),
@@ -325,13 +331,18 @@ async function handleBusinessMessage(message: TgMessage) {
       chat_last_name = coalesce(excluded.chat_last_name, chat_settings.chat_last_name)
     returning *
   `;
-  if (!chat?.enabled) return;
-
   await sql`
     insert into messages (user_id, business_connection_id, chat_id, telegram_message_id, direction, body)
     values (${connection.user_id}, ${connectionId}, ${message.chat.id}, ${message.message_id}, 'incoming', ${incoming})
   `;
 
+  // A chat is visible and its incoming history is stored even while replies are off.
+  // Never send an AI answer until the owner explicitly enables replies and saves a persona for this exact chat.
+  if (!chat?.enabled) return;
+  const [customProfile] = await sql`
+    select * from chat_ai_profiles where user_id = ${connection.user_id} and chat_id = ${message.chat.id}
+  `;
+  if (!customProfile?.enabled) return;
   const profile = await getChatProfile(connection.user_id, message.chat.id);
   if (!profile.enabled) return;
   await refreshChatMemory(connection.user_id, message.chat.id);
@@ -783,22 +794,24 @@ app.get("/api/chats", async (request, reply) => {
       select
         chat_id, chat_title as title, chat_username as username,
         chat_first_name as first_name, chat_last_name as last_name,
-        'business'::text as type, last_message_at as sort_at, 1 as source_priority
+        'business'::text as type, enabled as reply_enabled,
+        last_message_at as sort_at, 1 as source_priority
       from chat_settings
-      where user_id = ${user.id} and enabled = true
+      where user_id = ${user.id}
 
       union all
 
       select
         chat_id, chat_title as title, chat_username as username,
         chat_first_name as first_name, chat_last_name as last_name,
-        chat_type as type, updated_at as sort_at, 2 as source_priority
+        chat_type as type, true as reply_enabled,
+        updated_at as sort_at, 2 as source_priority
       from bot_chats
       where owner_user_id = ${user.id} and enabled = true
     ),
     unique_chats as (
       select distinct on (chat_id)
-        chat_id, title, username, first_name, last_name, type
+        chat_id, title, username, first_name, last_name, type, reply_enabled
       from candidates
       order by chat_id, source_priority, sort_at desc nulls last
     )
@@ -808,15 +821,14 @@ app.get("/api/chats", async (request, reply) => {
         nullif(trim(x.title), ''),
         nullif(trim(concat_ws(' ', x.first_name, x.last_name)), '')
       ) as title,
-      x.username, x.type,
-      p.name, p.persona, p.topic, p.goal, p.personality, p.style, p.language, p.autonomy, p.enabled
+      x.username, x.type, x.reply_enabled,
+      p.name, p.persona, p.topic, p.goal, p.personality, p.style, p.language,
+      p.autonomy, p.enabled as profile_enabled
     from unique_chats x
     left join chat_ai_profiles p on p.user_id = ${user.id} and p.chat_id = x.chat_id
     order by title nulls last, x.chat_id
   `;
 
-  // Older entries may not have display fields yet. Ask Telegram for chat metadata once
-  // where possible, then persist it; future incoming updates also refresh these fields.
   for (const row of rows as any[]) {
     if (row.title && row.username) continue;
     try {
@@ -854,17 +866,24 @@ app.get("/api/chats", async (request, reply) => {
   }
 
   return {
-    chats: (rows as any[]).map((row) => ({
-      chat_id: row.chat_id,
-      title: row.title || "Без имени в Telegram",
-      username: row.username || null,
-      type: row.type,
-      profile: row.name ? {
-        name: row.name, persona: row.persona, topic: row.topic, goal: row.goal,
-        personality: row.personality, style: row.style, language: row.language,
-        autonomy: row.autonomy, enabled: row.enabled
-      } : null
-    }))
+    chats: (rows as any[]).map((row) => {
+      const isBusinessChat = row.type === "business";
+      const replyEnabled = isBusinessChat
+        ? Boolean(row.reply_enabled && row.profile_enabled)
+        : row.profile_enabled !== false;
+      return {
+        chat_id: row.chat_id,
+        title: row.title || "Без имени в Telegram",
+        username: row.username || null,
+        type: row.type,
+        reply_enabled: replyEnabled,
+        profile: row.name ? {
+          name: row.name, persona: row.persona, topic: row.topic, goal: row.goal,
+          personality: row.personality, style: row.style, language: row.language,
+          autonomy: row.autonomy, enabled: replyEnabled
+        } : null
+      };
+    })
   };
 });
 app.put("/api/chats/:chatId/profile", async (request:any, reply) => {
@@ -876,6 +895,10 @@ app.put("/api/chats/:chatId/profile", async (request:any, reply) => {
  await sql`insert into chat_ai_profiles(user_id,chat_id,name,persona,topic,goal,personality,style,language,autonomy,enabled)
  values(${user.id},${chatId},${val(b.name,"Мой персонаж",60)},${val(b.persona,"",3000)},${val(b.topic,"Непринуждённое общение")},${val(b.goal,"Поддерживать естественный диалог")},${val(b.personality,"Дружелюбный")},${val(b.style,"Кратко и естественно",500)},${val(b.language,"ru",20)},${autonomy},${b.enabled!==false})
  on conflict(user_id,chat_id) do update set name=excluded.name,persona=excluded.persona,topic=excluded.topic,goal=excluded.goal,personality=excluded.personality,style=excluded.style,language=excluded.language,autonomy=excluded.autonomy,enabled=excluded.enabled,updated_at=now()`;
+ await sql`
+   update chat_settings set enabled = ${b.enabled === true}
+   where user_id = ${user.id} and chat_id = ${chatId}
+ `;
  return {ok:true};
 });
 
