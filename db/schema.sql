@@ -76,6 +76,10 @@ create table if not exists messages (
 create index if not exists messages_chat_history_idx
   on messages (user_id, chat_id, created_at desc);
 
+create unique index if not exists messages_business_message_unique_idx
+  on messages (business_connection_id, chat_id, telegram_message_id)
+  where business_connection_id is not null and telegram_message_id is not null;
+
 create table if not exists chat_memories (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references app_users(id) on delete cascade,
