@@ -54,7 +54,7 @@ jobs:
             --env "MINI_APP_URL=$MINI_APP_URL" \
             --wait
 
-      - name: Verify API and Telegram setup
+      - name: Verify API, database and Telegram setup
         run: |
           curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors \
             "https://br-divine-mud-bg4yk8bu-tgassis.compute.c-9.eu-central-1.aws.neon.tech/health"
