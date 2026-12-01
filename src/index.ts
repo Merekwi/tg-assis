@@ -370,11 +370,30 @@ async function handleRegularMessage(message: TgMessage) {
   `;
 }
 
+function requestLogBindFailure(error: unknown) {
+  app.log.warn({ error }, 'Unable to verify group admin permissions for /bind');
+}
+
 async function handleOwnerCommand(message: TgMessage) {
   const text = message.text || "";
   const fromId = message.from?.id;
   if (!fromId || !text.startsWith("/")) return;
   if (/^\/bind(?:@\w+)?$/i.test(text) && (message.chat.type === "group" || message.chat.type === "supergroup")) {
+    let member: { status: string };
+    try {
+      member = await telegram<{ status: string }>('getChatMember', { chat_id: message.chat.id, user_id: fromId });
+    } catch (error) {
+      requestLogBindFailure(error);
+      await telegram('sendMessage', {
+        chat_id: message.chat.id,
+        text: 'Не удалось проверить права администратора. Добавь бота администратором группы и повтори /bind.'
+      });
+      return;
+    }
+    if (!['creator', 'administrator'].includes(member.status)) {
+      await telegram('sendMessage', { chat_id: message.chat.id, text: 'Подключить AI-ассистента может только администратор группы.' });
+      return;
+    }
     const owner = await ensureUser(fromId);
     await sql`
       insert into bot_chats (owner_user_id, chat_id, chat_title, chat_type, enabled)
@@ -406,7 +425,7 @@ async function handleOwnerCommand(message: TgMessage) {
     }
     await telegram("sendMessage", {
       chat_id: fromId,
-      text: "TG Assis готов. Открой панель управления, чтобы подключить чаты и настроить отдельного ИИ-персонажа для каждого из них.\\n\\nДля групп добавь бота и отправь /bind.\\n/status — состояние\\n/pause — выключить\\n/resume — включить.",
+      text: `TG Assis готов. Открой панель управления, чтобы подключить чаты и настроить отдельного ИИ-персонажа для каждого из них.\n\nДля групп добавь бота администратором и отправь /bind.\n/status — состояние\n/pause — выключить\n/resume — включить.`,
       reply_markup: { inline_keyboard: [[{ text: "Открыть TG Assis", web_app: { url: miniAppUrl } }]] }
     });
     return;
