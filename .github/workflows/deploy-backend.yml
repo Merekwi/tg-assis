@@ -1,6 +1,13 @@
 name: Deploy TG Assis backend
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/deploy-backend.yml"
   workflow_dispatch:
 
 permissions:
