@@ -27,6 +27,7 @@ create table if not exists business_connections (
   user_id uuid not null references app_users(id) on delete cascade,
   is_enabled boolean not null default false,
   user_chat_id bigint,
+  rights jsonb not null default '{}'::jsonb,
   connected_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
