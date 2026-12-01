@@ -6,9 +6,9 @@ Telegram AI assistant with a **standard Telegram Bot mode that does not require 
 
 ### 1. Standard bot mode (no Premium)
 - A user starts the bot in a normal private chat and can talk to their AI assistant there.
-- A user can add the bot to a group and send `/bind` to attach that group to their assistant profile.
+- A group administrator can add the bot as an administrator and send `/bind` to attach that group to their assistant profile.
 - Once bound, the assistant can reply to text messages in that group.
-- To receive all ordinary group messages, disable Group Privacy for the bot in @BotFather or make the bot an administrator. With privacy enabled, Telegram limits which group messages the bot receives.
+- The bot should be added as a group administrator. This lets it receive group messages and verify that only a group administrator can claim the chat with `/bind`.
 - Start the bot in a private chat with `/start` before using approval notifications.
 
 The standard Bot API does **not** let a bot read a user's unrelated private conversations or send messages as that user. It can only act in chats where the bot itself is present.
@@ -47,7 +47,7 @@ Each chat has an independent AI persona: display name, role/context, topic, goal
 1. Copy `.env.example` to `.env` and fill in local development credentials.
 2. Install dependencies: `npm install`.
 3. Run locally: `npm run dev`.
-4. For group-wide replies, adjust the bot's Group Privacy setting in @BotFather if needed, then add it to the group and send `/bind`.
+4. For group replies, add the bot as a group administrator, then send `/bind` from an administrator account.
 
 ## Deploy the Neon backend
 
