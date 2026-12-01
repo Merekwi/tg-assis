@@ -140,7 +140,7 @@ async function generateReply(userId: string, chatId: number, incoming: string, p
   const history = await sql`
     select direction, body from messages
     where user_id = ${userId} and chat_id = ${chatId}
-    order by created_at desc limit 16
+    order by id desc limit 16
   `;
   const [memory] = await sql`
     select summary from chat_memories where user_id = ${userId} and chat_id = ${chatId}
