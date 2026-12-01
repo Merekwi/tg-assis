@@ -396,9 +396,9 @@
         const status = document.createElement('div');
         status.className = 'chat-status';
         const dot = document.createElement('span');
-        dot.className = 'status-dot' + (profile.enabled === false ? ' off' : '');
+        dot.className = 'status-dot' + (!chat.profile || profile.enabled === false ? ' off' : '');
         const label = document.createElement('span');
-        label.textContent = profile.enabled === false ? 'Выключен' : (profile.name ? 'Активен' : 'Готов к настройке');
+        label.textContent = !chat.profile ? 'Готов к настройке' : (profile.enabled === false ? 'Выключен' : 'Активен');
         status.append(dot,label);
         info.append(title,desc,status);
         const arrow = document.createElement('span');
@@ -411,7 +411,7 @@
     }
     function updateStats() {
       $('chatCount').textContent = chats.length;
-      $('activeCount').textContent = chats.filter(c => !c.profile || c.profile.enabled !== false).length;
+      $('activeCount').textContent = chats.filter(c => c.profile && c.profile.enabled !== false).length;
       $('personaCount').textContent = chats.filter(c => c.profile && c.profile.name).length;
     }
     function showError(message) {
