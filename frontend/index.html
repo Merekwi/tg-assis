@@ -445,6 +445,7 @@
     let currentFilter = 'all';
     let currentAutonomy = 'mixed';
     let currentApprovals = [];
+    let inboxRefreshTimer = null;
 
     function showToast(message) {
       const node = $('toast');
@@ -454,6 +455,10 @@
       showToast.timer = setTimeout(() => node.classList.remove('show'), 2300);
     }
     function setView(name) {
+      if (name !== 'inboxView' && inboxRefreshTimer) {
+        clearInterval(inboxRefreshTimer);
+        inboxRefreshTimer = null;
+      }
       ['homeView','editorView','inboxView','approvalView','setupView'].forEach(id => $(id).classList.toggle('active', id === name));
       $('homeNavButton').classList.toggle('active', name === 'homeView' || name === 'editorView' || name === 'setupView' || name === 'inboxView');
       $('approvalsNavButton').classList.toggle('active', name === 'approvalView');
@@ -697,12 +702,14 @@
       if (Number.isNaN(date.getTime())) return '';
       return date.toLocaleString('ru-RU', {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
     }
-    async function openConversation() {
+    async function openConversation(silent = false) {
       if (!currentChat) return;
       $('inboxTitle').textContent = currentChat.title || 'Переписка';
-      $('inboxMeta').textContent = currentChat.type === 'business' ? 'Telegram Business · последние 60 обработанных сообщений' : currentChat.type === 'group' ? 'Групповой чат · последние 60 сообщений' : 'Личный диалог · последние 60 сообщений';
-      $('conversationMessages').innerHTML = '<div class="message-empty">Загружаем историю…</div>';
-      setView('inboxView');
+      $('inboxMeta').textContent = currentChat.type === 'business' ? 'Telegram Business · история обновляется автоматически' : currentChat.type === 'group' ? 'Групповой чат · история обновляется автоматически' : 'Личный диалог · история обновляется автоматически';
+      if (!silent) {
+        setView('inboxView');
+        $('conversationMessages').innerHTML = '<div class="message-empty">Загружаем историю…</div>';
+      }
       try {
         const data = await api('/api/chats/' + encodeURIComponent(currentChat.chat_id) + '/messages');
         const messages = Array.isArray(data.messages) ? data.messages : [];
@@ -710,29 +717,34 @@
         root.innerHTML = '';
         if (!messages.length) {
           root.innerHTML = '<div class="message-empty">Пока нет сохранённых сообщений. Новые сообщения появятся здесь после обработки ботом.</div>';
-          return;
+        } else {
+          messages.forEach(message => {
+            const row = document.createElement('div');
+            row.className = 'message-row ' + (message.direction === 'outgoing' ? 'outgoing' : 'incoming');
+            const label = document.createElement('div');
+            label.className = 'message-label';
+            label.textContent = message.direction === 'outgoing' ? 'Ответ TG Assis' : 'Входящее сообщение';
+            const bubble = document.createElement('div');
+            bubble.className = 'message-bubble';
+            bubble.textContent = message.body || '';
+            const time = document.createElement('div');
+            time.className = 'message-time';
+            time.textContent = formatMessageTime(message.created_at);
+            row.append(label,bubble,time);
+            root.appendChild(row);
+          });
         }
-        messages.forEach(message => {
-          const row = document.createElement('div');
-          row.className = 'message-row ' + (message.direction === 'outgoing' ? 'outgoing' : 'incoming');
-          const label = document.createElement('div');
-          label.className = 'message-label';
-          label.textContent = message.direction === 'outgoing' ? 'Ответ TG Assis' : 'Входящее сообщение';
-          const bubble = document.createElement('div');
-          bubble.className = 'message-bubble';
-          bubble.textContent = message.body || '';
-          const time = document.createElement('div');
-          time.className = 'message-time';
-          time.textContent = formatMessageTime(message.created_at);
-          row.append(label,bubble,time);
-          root.appendChild(row);
-        });
+        if (!silent && !inboxRefreshTimer) {
+          inboxRefreshTimer = setInterval(() => {
+            if ($('inboxView').classList.contains('active')) openConversation(true);
+          }, 4000);
+        }
       } catch (error) {
-        $('conversationMessages').innerHTML = '';
+        if (!silent) $('conversationMessages').innerHTML = '';
         const message = document.createElement('div');
         message.className = 'message-empty';
         message.textContent = error.message;
-        $('conversationMessages').appendChild(message);
+        if (!silent) $('conversationMessages').appendChild(message);
       }
     }
     async function testAiConnection() {
