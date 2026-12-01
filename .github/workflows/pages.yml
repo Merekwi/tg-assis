@@ -1,5 +1,7 @@
 name: Deploy TG Assis Mini App to GitHub Pages
 
+# Publish the Mini App including its live AI connection test and setup guidance.
+
 on:
   push:
     branches: [main]
