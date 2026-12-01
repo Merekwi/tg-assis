@@ -1,4 +1,4 @@
-name: Deploy TG Assis API
+name: Deploy TG Assis backend
 
 on:
   workflow_dispatch:
@@ -20,6 +20,7 @@ jobs:
         run: |
           npm install
           npm install --global neon
+          npm run build
 
       - name: Validate required secrets
         env:
