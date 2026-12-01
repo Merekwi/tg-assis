@@ -32,7 +32,7 @@ The static frontend is published at `https://merekwi.github.io/tg-assis/`. The b
 
 The backend runs as a Neon Function on the `main` branch. To deploy it, add three GitHub Actions repository secrets at [Settings → Secrets and variables → Actions](https://github.com/Merekwi/tg-assis/settings/secrets/actions): `NEON_API_KEY`, `TELEGRAM_BOT_TOKEN`, and `OPENROUTER_API_KEY`. The webhook secret is derived on the server from the bot token, so no fourth secret is needed. Neon injects `DATABASE_URL` automatically; do not add it to GitHub secrets.
 
-Each chat has an independent AI persona: display name, role/context, topic, goal, personality, writing style, language, autonomy, and enabled state. Migration `004_chat_type_and_memory_checkpoint.sql` adds separate private/group chat typing and the rolling-memory checkpoint; it has already been applied to the production database.
+Each chat has an independent AI persona: display name, role/context, topic, goal, personality, writing style, language, autonomy, and enabled state. Migration `004_private_chats_and_memory.sql` adds separate private/group chat typing and the rolling-memory checkpoint; it has already been applied to the production database.
 
 ## Current MVP
 - Telegram webhook with secret-token validation
