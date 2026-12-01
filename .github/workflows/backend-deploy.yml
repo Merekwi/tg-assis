@@ -1,0 +1,57 @@
+name: Deploy TG Assis backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      MINI_APP_URL: https://merekwi.github.io/tg-assis/
+    steps:
+      - name: Check required secrets
+        shell: bash
+        run: |
+          test -n "$NEON_API_KEY" || { echo "::error::Add NEON_API_KEY in repository Actions secrets."; exit 1; }
+          test -n "$TELEGRAM_BOT_TOKEN" || { echo "::error::Add TELEGRAM_BOT_TOKEN in repository Actions secrets."; exit 1; }
+          test -n "$OPENROUTER_API_KEY" || { echo "::error::Add OPENROUTER_API_KEY in repository Actions secrets."; exit 1; }
+
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm install
+
+      - name: Type-check backend
+        run: npm run build
+
+      - name: Install Neon CLI
+        run: npm install --global neon
+
+      - name: Link Neon production branch
+        run: neon link --project-id falling-rain-81241481 --branch main --no-env-pull
+
+      - name: Deploy Neon Function
+        run: |
+          neon functions deploy tgassis --src src/index.ts --branch main \
+            --env "TELEGRAM_BOT_TOKEN=$TELEGRAM_BOT_TOKEN" \
+            --env "OPENROUTER_API_KEY=$OPENROUTER_API_KEY" \
+            --env "MINI_APP_URL=$MINI_APP_URL" \
+            --wait
+
+      - name: Verify API and register Telegram webhook
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors \
+            "https://br-divine-mud-bg4yk8bu-tgassis.compute.c-9.eu-central-1.aws.neon.tech/health"
