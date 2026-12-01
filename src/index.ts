@@ -3,7 +3,7 @@ import Fastify from "fastify";
 import postgres from "postgres";
 
 type TgUser = { id: number; is_bot?: boolean; first_name?: string };
-type TgChat = { id: number; type: string };
+type TgChat = { id: number; type: string; title?: string };
 type TgMessage = {
   message_id: number; date: number; chat: TgChat; from?: TgUser;
   text?: string; caption?: string; business_connection_id?: string;
@@ -201,10 +201,79 @@ async function handleBusinessMessage(message: TgMessage) {
   `;
 }
 
+async function handleRegularMessage(message: TgMessage) {
+  const incoming = message.text || message.caption;
+  if (!incoming?.trim() || !message.from || message.from.is_bot || incoming.startsWith("/")) return;
+
+  let ownerTelegramId: number | null = null;
+  let destinationChatId = message.chat.id;
+
+  if (message.chat.type === "private") {
+    ownerTelegramId = message.from.id;
+  } else if (message.chat.type === "group" || message.chat.type === "supergroup") {
+    const [bound] = await sql`
+      select u.telegram_user_id, bc.owner_user_id
+      from bot_chats bc
+      join app_users u on u.id = bc.owner_user_id
+      where bc.chat_id = ${message.chat.id} and bc.enabled = true
+    `;
+    if (!bound) return;
+    ownerTelegramId = Number(bound.telegram_user_id);
+  } else {
+    return;
+  }
+
+  const owner = await ensureUser(ownerTelegramId);
+  const profile = await getProfile(owner.id);
+  if (!profile.enabled) return;
+
+  await sql`
+    insert into messages (user_id, chat_id, telegram_message_id, direction, body)
+    values (${owner.id}, ${destinationChatId}, ${message.message_id}, 'incoming', ${incoming})
+  `;
+
+  const reply = await generateReply(owner.id, destinationChatId, incoming, profile);
+  const reason = needsApproval(incoming, profile);
+  if (reason) {
+    const [pending] = await sql`
+      insert into pending_approvals (user_id, chat_id, proposed_text, reason)
+      values (${owner.id}, ${destinationChatId}, ${reply}, ${reason})
+      returning id
+    `;
+    await notifyOwner(ownerTelegramId,
+      `📝 Нужна проверка ответа\nЧат: ${destinationChatId}\nПричина: ${reason}\n\nПредложение:\n${reply}\n\nПодтвердить: /approve_${pending.id}\nОтклонить: /reject_${pending.id}`);
+    return;
+  }
+
+  await telegram("sendMessage", {
+    chat_id: destinationChatId,
+    text: reply,
+    reply_parameters: { message_id: message.message_id }
+  });
+  await sql`
+    insert into messages (user_id, chat_id, direction, body)
+    values (${owner.id}, ${destinationChatId}, 'outgoing', ${reply})
+  `;
+}
+
 async function handleOwnerCommand(message: TgMessage) {
   const text = message.text || "";
   const fromId = message.from?.id;
   if (!fromId || !text.startsWith("/")) return;
+  if (text === "/bind" && (message.chat.type === "group" || message.chat.type === "supergroup")) {
+    const owner = await ensureUser(fromId);
+    await sql`
+      insert into bot_chats (owner_user_id, chat_id, chat_title, enabled)
+      values (${owner.id}, ${message.chat.id}, ${message.chat.title ?? null}, true)
+      on conflict (chat_id) do update set
+        owner_user_id = excluded.owner_user_id,
+        chat_title = excluded.chat_title,
+        enabled = true,
+        updated_at = now()
+    `;
+    await notifyOwner(fromId, "Эта группа подключена к вашему ассистенту. Он будет отвечать на новые сообщения в группе.");
+    return;
+  }
   if (text === "/start" || text === "/help") {
     const user = await ensureUser(fromId);
     await notifyOwner(fromId,
@@ -239,11 +308,12 @@ async function handleOwnerCommand(message: TgMessage) {
     `;
     if (!pending) return notifyOwner(fromId, "Заявка не найдена или уже обработана.");
     if (action === "approve") {
-      await telegram("sendMessage", {
+      const payload: Record<string, unknown> = {
         chat_id: pending.chat_id,
-        business_connection_id: pending.business_connection_id,
         text: pending.proposed_text
-      });
+      };
+      if (pending.business_connection_id) payload.business_connection_id = pending.business_connection_id;
+      await telegram("sendMessage", payload);
       await sql`
         insert into messages (user_id, business_connection_id, chat_id, direction, body)
         values (${user.id}, ${pending.business_connection_id}, ${pending.chat_id}, 'outgoing', ${pending.proposed_text})
@@ -276,7 +346,7 @@ app.post("/webhook/telegram", async (request, reply) => {
         }
       }
     }
-    if (update.message) await handleOwnerCommand(update.message);
+    if (update.message) {\n      await handleOwnerCommand(update.message);\n      await handleRegularMessage(update.message);\n    }
     return reply.send({ ok: true });
   } catch (error) {
     request.log.error(error);
