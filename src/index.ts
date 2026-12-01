@@ -302,22 +302,21 @@ async function handleBusinessMessage(message: TgMessage) {
   `;
   if (!connection) return;
 
-  // Respect the exact reply permission granted by the account owner.
-  if (!normalizeBusinessRights(connection.rights).can_reply) {
-    await notifyOwner(Number(connection.telegram_user_id), "Для этого Business-подключения не выдано право отвечать на сообщения (can_reply). Открой Telegram → Настройки → Telegram Business → Чат-боты и разреши ответы.");
-    return;
-  }
+  const rights = normalizeBusinessRights(connection.rights);
+  if (!rights.can_read_messages) return;
 
-  // Ignore messages authored by the connected account owner.
-  if (message.from.id === Number(connection.telegram_user_id)) return;
-
-  const chatFirstName = message.chat.first_name || message.from.first_name || null;
-  const chatLastName = message.chat.last_name || message.from.last_name || null;
-  const chatUsername = message.chat.username || message.from.username || null;
+  // Telegram can send both sides of a connected chat as business_message updates.
+  // Store the owner's own messages as conversation context, but never generate a reply to them.
+  const isOwnerMessage = message.from.id === Number(connection.telegram_user_id);
+  const chatFirstName = message.chat.first_name || (!isOwnerMessage ? message.from.first_name : null) || null;
+  const chatLastName = message.chat.last_name || (!isOwnerMessage ? message.from.last_name : null) || null;
+  const chatUsername = message.chat.username || (!isOwnerMessage ? message.from.username : null) || null;
   const chatDisplayName = message.chat.title || [chatFirstName, chatLastName].filter(Boolean).join(" ").trim() || null;
+
   const [chat] = await sql`
     insert into chat_settings (
-      user_id, business_connection_id, chat_id, chat_title, chat_username, chat_first_name, chat_last_name, enabled
+      user_id, business_connection_id, chat_id, chat_title, chat_username,
+      chat_first_name, chat_last_name, enabled
     )
     values (
       ${connection.user_id}, ${connectionId}, ${message.chat.id},
@@ -331,18 +330,33 @@ async function handleBusinessMessage(message: TgMessage) {
       chat_last_name = coalesce(excluded.chat_last_name, chat_settings.chat_last_name)
     returning *
   `;
+
   await sql`
-    insert into messages (user_id, business_connection_id, chat_id, telegram_message_id, direction, body)
-    values (${connection.user_id}, ${connectionId}, ${message.chat.id}, ${message.message_id}, 'incoming', ${incoming})
+    insert into messages (
+      user_id, business_connection_id, chat_id, telegram_message_id, direction, body
+    )
+    values (
+      ${connection.user_id}, ${connectionId}, ${message.chat.id},
+      ${message.message_id}, ${isOwnerMessage ? "outgoing" : "incoming"}, ${incoming}
+    )
+    on conflict do nothing
   `;
 
-  // A chat is visible and its incoming history is stored even while replies are off.
-  // Never send an AI answer until the owner explicitly enables replies and saves a persona for this exact chat.
+  if (isOwnerMessage) return;
+  if (!rights.can_reply) {
+    await notifyOwner(Number(connection.telegram_user_id),
+      "Сообщение сохранено в истории, но Telegram не выдал право отвечать в этом подключении (can_reply).");
+    return;
+  }
+
+  // Strict opt-in: no reply without an enabled chat switch AND an explicitly saved persona for this exact chat.
   if (!chat?.enabled) return;
   const [customProfile] = await sql`
-    select * from chat_ai_profiles where user_id = ${connection.user_id} and chat_id = ${message.chat.id}
+    select * from chat_ai_profiles
+    where user_id = ${connection.user_id} and chat_id = ${message.chat.id}
   `;
   if (!customProfile?.enabled) return;
+
   const profile = await getChatProfile(connection.user_id, message.chat.id);
   if (!profile.enabled) return;
   await refreshChatMemory(connection.user_id, message.chat.id);
@@ -376,6 +390,7 @@ async function handleBusinessMessage(message: TgMessage) {
   await sql`
     insert into messages (user_id, business_connection_id, chat_id, direction, body)
     values (${connection.user_id}, ${connectionId}, ${message.chat.id}, 'outgoing', ${reply})
+    on conflict do nothing
   `;
 }
 
