@@ -595,6 +595,64 @@ app.get("/health", async (_request, reply) => {
 
 app.get("/app", async (_request, reply) => reply.redirect(miniAppUrl));
 
+
+app.post("/api/assistant/test", async (request:any, reply) => {
+  try {
+    await miniAppUser(request);
+  } catch (error:any) {
+    return reply.code(401).send({ error: error.message });
+  }
+  if (!openRouterKey) {
+    return reply.code(503).send({ error: "На сервере не задан OPENROUTER_API_KEY." });
+  }
+
+  const profile = request.body?.profile || {};
+  const name = String(profile.name || "TG Assis").trim().slice(0, 60);
+  const persona = String(profile.persona || "Дружелюбный и тактичный AI-ассистент").trim().slice(0, 600);
+  const topic = String(profile.topic || "Повседневное общение").trim().slice(0, 200);
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + openRouterKey,
+        "Content-Type": "application/json",
+        "HTTP-Referer": process.env.PUBLIC_BASE_URL || "https://merekwi.github.io/tg-assis/",
+        "X-Title": "TG Assis connection test"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content: "Ты тестовый ответ AI-ассистента по имени " + name + ". Контекст: " + persona + ". Основная тема: " + topic + ". Отвечай на русском, кратко и естественно."
+          },
+          { role: "user", content: "Проверка связи. Ответь одной короткой фразой, что ты на связи." }
+        ],
+        temperature: 0.4,
+        max_tokens: 80
+      })
+    });
+
+    const data:any = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const providerMessage = String(data?.error?.message || data?.message || "Провайдер отклонил запрос").slice(0, 280);
+      request.log.warn({ status: response.status, providerMessage }, "OpenRouter connection test failed");
+      return reply.code(502).send({ error: "OpenRouter вернул ошибку " + response.status + ": " + providerMessage });
+    }
+    const result = data?.choices?.[0]?.message?.content;
+    const answer = typeof result === "string" ? result.trim() : "";
+    if (!answer) {
+      request.log.warn({ model }, "OpenRouter connection test returned an empty response");
+      return reply.code(502).send({ error: "OpenRouter ответил без текста. Проверь выбранную модель и баланс/лимиты провайдера." });
+    }
+    return { ok: true, model, reply: answer.slice(0, 500) };
+  } catch (error:any) {
+    const detail = String(error?.message || "Неизвестная ошибка").slice(0, 240);
+    request.log.error({ detail }, "OpenRouter connection test could not reach provider");
+    return reply.code(502).send({ error: "Не удалось связаться с OpenRouter: " + detail });
+  }
+});
+
 app.get("/api/chats", async (request, reply) => {
  let user:any;try{user=await miniAppUser(request)}catch(e:any){return reply.code(401).send({error:e.message})}
  const rows=await sql`
