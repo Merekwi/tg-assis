@@ -1,6 +1,7 @@
 import "dotenv/config";
 import Fastify from "fastify";
 import postgres from "postgres";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 type TgUser = { id: number; is_bot?: boolean; first_name?: string };
 type TgChat = { id: number; type: string; title?: string };
@@ -71,6 +72,33 @@ async function getProfile(userId: string) {
   return created;
 }
 
+
+async function getChatProfile(userId: string, chatId: number) {
+  const base = await getProfile(userId);
+  const [custom] = await sql`select * from chat_ai_profiles where user_id = ${userId} and chat_id = ${chatId}`;
+  return custom ? { ...base, ...custom, enabled: custom.enabled && base.enabled } : base;
+}
+function verifyMiniApp(initData: string) {
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  if (!hash) throw new Error("Missing initData hash");
+  params.delete("hash");
+  const check = [...params.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => `${k}=${v}`).join("\\n");
+  const secret = createHmac("sha256", "WebAppData").update(botToken).digest();
+  const actual = createHmac("sha256", secret).update(check).digest("hex");
+  const a=Buffer.from(actual,"hex"), b=Buffer.from(hash,"hex");
+  if(a.length!==b.length || !timingSafeEqual(a,b)) throw new Error("Invalid initData signature");
+  const authDate=Number(params.get("auth_date")||0);
+  if(!authDate || Math.abs(Date.now()/1000-authDate)>86400) throw new Error("Expired initData");
+  const raw=params.get("user"); if(!raw) throw new Error("Missing Telegram user");
+  const user=JSON.parse(raw); if(!Number.isSafeInteger(user.id)) throw new Error("Invalid Telegram user");
+  return user;
+}
+async function miniAppUser(request:any) {
+  const auth=String(request.headers.authorization||"");
+  if(!auth.startsWith("tma ")) throw new Error("Telegram authorization required");
+  return ensureUser(verifyMiniApp(auth.slice(4)).id);
+}
 function needsApproval(text: string, profile: any): string | null {
   if (profile.autonomy === "manual") return "Включён ручной режим";
   const patterns: [RegExp, string][] = [
@@ -161,9 +189,9 @@ async function handleBusinessMessage(message: TgMessage) {
   if (message.from.id === Number(connection.telegram_user_id)) return;
 
   const [chat] = await sql`
-    insert into chat_settings (user_id, business_connection_id, chat_id)
-    values (${connection.user_id}, ${connectionId}, ${message.chat.id})
-    on conflict (business_connection_id, chat_id) do update set last_message_at = now()
+    insert into chat_settings (user_id, business_connection_id, chat_id, chat_title)
+    values (${connection.user_id}, ${connectionId}, ${message.chat.id}, ${message.chat.title ?? null})
+    on conflict (business_connection_id, chat_id) do update set last_message_at = now(), chat_title = excluded.chat_title
     returning *
   `;
   if (!chat?.enabled) return;
@@ -173,7 +201,7 @@ async function handleBusinessMessage(message: TgMessage) {
     values (${connection.user_id}, ${connectionId}, ${message.chat.id}, ${message.message_id}, 'incoming', ${incoming})
   `;
 
-  const profile = await getProfile(connection.user_id);
+  const profile = await getChatProfile(connection.user_id, message.chat.id);
   if (!profile.enabled) return;
 
   const reply = await generateReply(connection.user_id, message.chat.id, incoming, profile);
@@ -224,7 +252,7 @@ async function handleRegularMessage(message: TgMessage) {
   }
 
   const owner = await ensureUser(ownerTelegramId);
-  const profile = await getProfile(owner.id);
+  const profile = await getChatProfile(owner.id, destinationChatId);
   if (!profile.enabled) return;
 
   await sql`
@@ -325,6 +353,44 @@ async function handleOwnerCommand(message: TgMessage) {
 }
 
 app.get("/health", async () => ({ ok: true, service: "tg-assis" }));
+
+app.get("/app", async (_request, reply) => reply.type("text/html; charset=utf-8").send(\`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="https://telegram.org/js/telegram-web-app.js"></script><title>TG Assis</title><style>
+:root{color-scheme:dark;--bg:#10131d;--panel:#1b2230;--line:#30394a;--text:#f4f6fb;--muted:#9ba8bd;--accent:#8b7cff}*{box-sizing:border-box}body{margin:0;padding:22px 16px 40px;background:radial-gradient(at 90% 0%,#302750,transparent 40%),var(--bg);color:var(--text);font:15px system-ui;max-width:720px;margin:auto}.brand{font-size:24px;font-weight:850;margin-bottom:22px}.brand span{color:var(--accent)}.hero,.item,.editor{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;margin:12px 0}.hero{background:linear-gradient(130deg,#292349,#1b2230);border-color:#49406f}.muted,small{color:var(--muted)}button,.item{font:inherit;color:var(--text)}.item{width:100%;text-align:left;display:block}.field{margin:14px 0}.field label{display:block;color:var(--muted);font-size:11px;font-weight:750;margin-bottom:6px}.field input,.field textarea,.field select{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;background:#111722;color:var(--text);font:inherit}.field textarea{min-height:75px}.primary{width:100%;padding:14px;border:0;border-radius:12px;background:var(--accent);color:white;font-weight:800}.hidden{display:none}.back{background:none;border:0;color:#c9c1ff;padding:0}.status{color:var(--muted);font-size:12px;text-align:center;margin:12px}
+</style></head><body><div class="brand">TG <span>Assis</span></div><div id="home"><div class="hero"><b>Каждому чату свой характер.</b><p class="muted">Выбери чат и настрой отдельного ИИ-персонажа, его стиль, язык и цель общения.</p></div><h3>Подключённые чаты</h3><div id="chats"></div><div id="status" class="status"></div></div><div id="edit" class="hidden"><button class="back" id="back">← Все чаты</button><h2 id="title"></h2>
+<div class="field"><label>ИМЯ ПЕРСОНАЖА</label><input id="name" placeholder="Например, Алекс"></div><div class="field"><label>РОЛЬ И КОНТЕКСТ</label><textarea id="persona" placeholder="Кем является персонаж, что ему важно знать"></textarea></div><div class="field"><label>ТЕМА</label><input id="topic"></div><div class="field"><label>ЦЕЛЬ РАЗГОВОРА</label><textarea id="goal"></textarea></div><div class="field"><label>ХАРАКТЕР</label><textarea id="personality"></textarea></div><div class="field"><label>СТИЛЬ</label><input id="style"></div><div class="field"><label>ЯЗЫК</label><select id="language"><option value="ru">Русский</option><option value="en">English</option><option value="de">Deutsch</option><option value="auto">Автоматически</option></select></div><div class="field"><label>АВТОНОМНОСТЬ</label><select id="autonomy"><option value="mixed">Смешанная</option><option value="manual">Только черновики</option><option value="automatic">Автоматическая</option></select></div><label><input id="enabled" type="checkbox" checked> Ассистент активен</label><p><button class="primary" id="save">Сохранить</button></p><div id="saved" class="status"></div></div>
+<script>
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const init=tg?.initData||"";let current;
+async function api(url,opt={}){const r=await fetch(url,{...opt,headers:{"content-type":"application/json","authorization":"tma "+init}});const d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка");return d}
+const $=id=>document.getElementById(id);
+function edit(c){current=c;$("home").classList.add("hidden");$("edit").classList.remove("hidden");$("title").textContent=c.title;const p=c.profile||{};for(const k of ["name","persona","topic","goal","personality","style","language","autonomy"])$(k).value=p[k]??({name:"Мой персонаж",topic:"Непринуждённое общение",goal:"Поддерживать естественный и уважительный диалог",personality:"Дружелюбный, тактичный",style:"Кратко и естественно",language:"ru",autonomy:"mixed"}[k]||"");$("enabled").checked=p.enabled!==false}
+$("back").onclick=()=>{$("edit").classList.add("hidden");$("home").classList.remove("hidden")};
+$("save").onclick=async()=>{const p={};for(const k of ["name","persona","topic","goal","personality","style","language","autonomy"])p[k]=$(k).value;p.enabled=$("enabled").checked;try{await api("/api/chats/"+encodeURIComponent(current.chat_id)+"/profile",{method:"PUT",body:JSON.stringify(p)});$("saved").textContent="Настройки сохранены";current.profile=p}catch(e){$("saved").textContent=e.message}};
+async function load(){try{if(!init)throw Error("Открой Mini App из Telegram.");const d=await api("/api/chats");if(!d.chats.length){$("chats").innerHTML='<div class="item">Пока чатов нет. Добавь бота в группу и отправь /bind либо подключи его в Telegram Business. Чаты появятся после первого входящего сообщения.</div>';return}for(const c of d.chats){const b=document.createElement("button");b.className="item";b.textContent=(c.type==="group"?"👥 ":"💬 ")+c.title+" · "+(c.profile?.name||"Настроить");b.onclick=()=>edit(c);$("chats").append(b)}}catch(e){$("status").textContent=e.message}}load();
+</script></body></html>\`));
+
+app.get("/api/chats", async (request, reply) => {
+ let user:any;try{user=await miniAppUser(request)}catch(e:any){return reply.code(401).send({error:e.message})}
+ const rows=await sql\`
+ select x.chat_id::text as chat_id,x.title,x.type,p.name,p.persona,p.topic,p.goal,p.personality,p.style,p.language,p.autonomy,p.enabled
+ from (
+  select chat_id,coalesce(chat_title,'Telegram Business чат') title,'business'::text type from chat_settings where user_id=\${user.id}
+  union
+  select chat_id,coalesce(chat_title,'Telegram группа') title,'group'::text type from bot_chats where owner_user_id=\${user.id} and enabled=true
+ ) x left join chat_ai_profiles p on p.user_id=\${user.id} and p.chat_id=x.chat_id order by x.title\`;
+ return {chats:rows.map((r:any)=>({chat_id:r.chat_id,title:r.title,type:r.type,profile:r.name?{name:r.name,persona:r.persona,topic:r.topic,goal:r.goal,personality:r.personality,style:r.style,language:r.language,autonomy:r.autonomy,enabled:r.enabled}:null}))};
+});
+app.put("/api/chats/:chatId/profile", async (request:any, reply) => {
+ let user:any;try{user=await miniAppUser(request)}catch(e:any){return reply.code(401).send({error:e.message})}
+ const chatId=String(request.params.chatId);if(!/^-?\\d+$/.test(chatId))return reply.code(400).send({error:"Некорректный chat id"});
+ const [owned]=await sql\`select 1 from chat_settings where user_id=\${user.id} and chat_id=\${chatId} union all select 1 from bot_chats where owner_user_id=\${user.id} and chat_id=\${chatId} and enabled=true limit 1\`;
+ if(!owned)return reply.code(404).send({error:"Чат не найден"});
+ const b:any=request.body||{};const val=(v:any,d:string,n=2000)=>String(v??d).trim().slice(0,n);const autonomy=["manual","mixed","automatic"].includes(b.autonomy)?b.autonomy:"mixed";
+ await sql\`insert into chat_ai_profiles(user_id,chat_id,name,persona,topic,goal,personality,style,language,autonomy,enabled)
+ values(\${user.id},\${chatId},\${val(b.name,"Мой персонаж",60)},\${val(b.persona,"",3000)},\${val(b.topic,"Непринуждённое общение")},\${val(b.goal,"Поддерживать естественный диалог")},\${val(b.personality,"Дружелюбный")},\${val(b.style,"Кратко и естественно",500)},\${val(b.language,"ru",20)},\${autonomy},\${b.enabled!==false})
+ on conflict(user_id,chat_id) do update set name=excluded.name,persona=excluded.persona,topic=excluded.topic,goal=excluded.goal,personality=excluded.personality,style=excluded.style,language=excluded.language,autonomy=excluded.autonomy,enabled=excluded.enabled,updated_at=now()\`;
+ return {ok:true};
+});
+
 
 app.post("/webhook/telegram", async (request, reply) => {
   const token = request.headers["x-telegram-bot-api-secret-token"];
