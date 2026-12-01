@@ -388,6 +388,19 @@ async function handleOwnerCommand(message: TgMessage) {
   }
   if (text === "/start" || text === "/help") {
     const user = await ensureUser(fromId);
+    if (message.chat.type === 'private') {
+      const privateTitle = (message.from?.first_name || 'Личный чат') + ' · TG Assis';
+      await sql`
+        insert into bot_chats (owner_user_id, chat_id, chat_title, chat_type, enabled)
+        values (${user.id}, ${message.chat.id}, ${privateTitle}, 'private', true)
+        on conflict (chat_id) do update set
+          owner_user_id = excluded.owner_user_id,
+          chat_title = excluded.chat_title,
+          chat_type = 'private',
+          enabled = true,
+          updated_at = now()
+      `;
+    }
     await telegram("sendMessage", {
       chat_id: fromId,
       text: "TG Assis готов. Открой панель управления, чтобы подключить чаты и настроить отдельного ИИ-персонажа для каждого из них.\\n\\nДля групп добавь бота и отправь /bind.\\n/status — состояние\\n/pause — выключить\\n/resume — включить.",
@@ -507,7 +520,7 @@ async function configureTelegram(): Promise<void> {
     app.log.warn('Telegram setup skipped: required runtime configuration is missing.');
     return;
   }
-  const webhookUrl = functionBaseUrl.replace(/\\/+$/, '') + '/webhook/telegram';
+  const webhookUrl = functionBaseUrl.endsWith("/") ? functionBaseUrl.slice(0, -1) + "/webhook/telegram" : functionBaseUrl + "/webhook/telegram";
   await telegram('setWebhook', {
     url: webhookUrl,
     secret_token: webhookSecret,
