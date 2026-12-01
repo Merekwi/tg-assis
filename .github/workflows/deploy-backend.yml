@@ -52,7 +52,7 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          MINI_APP_URL: https://merekwi.github.io/tg-assis/?v=20261201-2
+          MINI_APP_URL: https://merekwi.github.io/tg-assis/frontend/?v=20261201-3
         shell: bash
         run: |
           neon functions deploy tgassis \
