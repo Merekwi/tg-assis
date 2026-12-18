@@ -1,0 +1,47 @@
+name: Deploy Pokazateli Assistent backend
+
+# Isolated deployment: never deploys or restarts TG Assis (tgassis).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/pokazateli/**"
+      - ".github/workflows/deploy-pokazateli.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install only Pokazateli dependencies and Neon CLI
+        working-directory: backend/pokazateli
+        run: |
+          npm install --omit=dev --no-audit --no-fund
+          npm install --global neon
+          node --check index.js
+
+      - name: Link the existing Neon project
+        working-directory: backend/pokazateli
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: neon link --org-id org-divine-math-06749229 --project-id falling-rain-81241481 --branch main --no-env-pull
+
+      - name: Build and deploy only the Pokazateli Function
+        working-directory: backend/pokazateli
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: neon functions deploy pokazateli --branch main --src index.js --runtime nodejs24 --wait
+
+      - name: Verify the isolated API
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors \
+            "https://br-divine-mud-bg4yk8bu-pokazateli.compute.c-9.eu-central-1.aws.neon.tech/health"
