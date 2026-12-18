@@ -160,6 +160,7 @@ function formatReport(body) {
 function formatSchedule(body) {
   const start = new Date(`${body.startDate}T12:00:00Z`);
   if (Number.isNaN(start.getTime())) throw new Error('Укажи дату начала недели.');
+  if (start.getUTCDay() !== 1) throw new Error('Неделя должна начинаться с понедельника.');
   const days = Array.isArray(body.days) ? body.days : [];
   const rows = [];
   for (let i = 0; i < 7; i++) {
